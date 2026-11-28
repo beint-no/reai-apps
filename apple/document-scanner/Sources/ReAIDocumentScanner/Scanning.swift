@@ -190,11 +190,6 @@ final class ScannerSession: NSObject {
 
     func combined() throws -> Data { try PDFBuilder.combine(pages) }
 
-    func reset() {
-        for page in pages { try? FileManager.default.removeItem(at: page) }
-        pages = []
-    }
-
     fileprivate func added(_ device: ICDevice) {
         guard let scanner = device as? ICScannerDevice, !scanners.contains(where: { $0 === scanner }) else { return }
         scanners.append(scanner)

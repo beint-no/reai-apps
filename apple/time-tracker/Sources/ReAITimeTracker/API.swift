@@ -27,6 +27,7 @@ actor ReAIAPI {
         request.httpBody = body
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("en", forHTTPHeaderField: "Accept-Language")
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         if let company { request.setValue(String(company), forHTTPHeaderField: "X-Tenant-Id") }
         let (data, response) = try await session.data(for: request)

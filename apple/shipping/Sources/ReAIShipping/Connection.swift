@@ -83,6 +83,7 @@ actor Connection {
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("en", forHTTPHeaderField: "Accept-Language")
         let characters = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
         request.httpBody = Data(fields.sorted { $0.key < $1.key }.map { key, value in
             key.addingPercentEncoding(withAllowedCharacters: characters)! + "=" + value.addingPercentEncoding(withAllowedCharacters: characters)!
