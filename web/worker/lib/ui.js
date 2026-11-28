@@ -145,17 +145,10 @@ const APP_LINKS = [
   ['/app/husleie/', 'Husleie.no'],
   ['/app/quinyx/', 'Quinyx'],
   ['/app/severa/', 'Severa'],
-  ['/app/saft/', 'SAF-T NO'],
   ['/app/squarespace/', 'Squarespace'],
   ['/app/paddle/', 'Paddle'],
   ['/app/salesforce/', 'Salesforce'],
-  ['/app/poweroffice-migrate/', 'PowerOffice Switch'],
-  ['/app/24sevenoffice-migrate/', 'Finago Office Switch'],
   ['/app/aksjonaer/', 'Share investments'],
-  ['/app/budget/', 'Company Budget'],
-  ['/app/automations/', 'Make / Zapier / n8n'],
-  ['/app/import/', 'CSV Import'],
-  ['/app/export/', 'BI & Excel Export'],
   ['/app/bikedesk/', 'Bikedesk (Customers 1st)'],
   ['/app/mollie/', 'Mollie'],
   ['/app/mirakl/', 'Mirakl (Elkjøp Marketplace)'],
@@ -199,7 +192,6 @@ const APP_LINKS = [
   ['/app/provet-cloud/', 'Provet Cloud'],
   ['/app/psykbase/', 'PsykBase'],
   ['/app/pindena/', 'Pindena'],
-  ['/app/power-bi/', 'Power BI / Excel'],
 ];
 
 /**
@@ -247,7 +239,6 @@ export function appShell(props) {
     <span>Free ReAI integration · <a href="https://app.reai.no/auth/signup">Try ReAI free →</a></span>
     <nav class="app-nav">
       <a href="/en/docs/">Docs</a>
-      <a href="/app/lab/">UI Lab</a>
       <a href="https://github.com/beint-no/reai-apps">GitHub ↗</a>
       <a href="https://app.reai.no/user/profile#user-access-tokens">Manage tokens ↗</a>
     </nav>

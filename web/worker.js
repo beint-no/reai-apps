@@ -1,16 +1,13 @@
 // @ts-check
 import { handle as app_24nettbutikk } from './worker/apps/24nettbutikk/index.js';
-import { handle as app_24sevenoffice_migrate } from './worker/apps/24sevenoffice-migrate/index.js';
 import { handle as app_4human } from './worker/apps/4human/index.js';
 import { handle as app_abax } from './worker/apps/abax/index.js';
 import { handle as app_aksjonaer } from './worker/apps/aksjonaer/index.js';
 import { handle as app_amendo } from './worker/apps/amendo/index.js';
 import { handle as app_autogear } from './worker/apps/autogear/index.js';
-import { handle as app_automations } from './worker/apps/automations/index.js';
 import { handle as app_baemingo } from './worker/apps/baemingo/index.js';
 import { handle as app_bikedesk } from './worker/apps/bikedesk/index.js';
 import { handle as app_billetto } from './worker/apps/billetto/index.js';
-import { handle as app_budget } from './worker/apps/budget/index.js';
 import { handle as app_busy } from './worker/apps/busy/index.js';
 import { handle as app_caspeco } from './worker/apps/caspeco/index.js';
 import { handle as app_clockify } from './worker/apps/clockify/index.js';
@@ -19,7 +16,6 @@ import { handle as app_driversnote } from './worker/apps/driversnote/index.js';
 import { handle as app_duell } from './worker/apps/duell/index.js';
 import { handle as app_easypractice } from './worker/apps/easypractice/index.js';
 import { handle as app_eduadmin } from './worker/apps/eduadmin/index.js';
-import { handleExport as app_export } from './worker/apps/export/index.js';
 import { handle as app_extendago } from './worker/apps/extendago/index.js';
 import { handle as app_favrit } from './worker/apps/favrit/index.js';
 import { handle as app_fazile } from './worker/apps/fazile/index.js';
@@ -33,7 +29,6 @@ import { handleHubSpot as app_hubspot } from './worker/apps/hubspot/index.js';
 import { handle as app_huma } from './worker/apps/huma/index.js';
 import { handle as app_husleie } from './worker/apps/husleie/index.js';
 import { handleHybel as app_hybel } from './worker/apps/hybel/index.js';
-import { handleImport as app_import } from './worker/apps/import/index.js';
 import { handle as app_klarna } from './worker/apps/klarna/index.js';
 import { handle as app_kvalitetskontroll } from './worker/apps/kvalitetskontroll/index.js';
 import { handleLab as app_lab } from './worker/apps/lab/index.js';
@@ -56,8 +51,6 @@ import { handle as app_pindena } from './worker/apps/pindena/index.js';
 import { handlePipedrive as app_pipedrive } from './worker/apps/pipedrive/index.js';
 import { handle as app_planday } from './worker/apps/planday/index.js';
 import { handle as app_pleo } from './worker/apps/pleo/index.js';
-import { handle as app_power_bi } from './worker/apps/power-bi/index.js';
-import { handle as app_poweroffice_migrate } from './worker/apps/poweroffice-migrate/index.js';
 import { handle as app_prestashop } from './worker/apps/prestashop/index.js';
 import { handle as app_proresult } from './worker/apps/proresult/index.js';
 import { handle as app_proteria } from './worker/apps/proteria/index.js';
@@ -70,7 +63,6 @@ import { handle as app_rackbeat } from './worker/apps/rackbeat/index.js';
 import { handle as app_rafisklaget } from './worker/apps/rafisklaget/index.js';
 import { handleRecMan as app_recman } from './worker/apps/recman/index.js';
 import { handle as app_revolut } from './worker/apps/revolut/index.js';
-import { handle as app_saft } from './worker/apps/saft/index.js';
 import { handle as app_salesforce } from './worker/apps/salesforce/index.js';
 import { handle as app_severa } from './worker/apps/severa/index.js';
 import { handle as app_sharefox } from './worker/apps/sharefox/index.js';
@@ -110,17 +102,14 @@ import { HttpError, errorResponse, withAppHeaders } from './worker/lib/http.js';
  */
 const ROUTES = {
   '24nettbutikk': app_24nettbutikk,
-  '24sevenoffice-migrate': app_24sevenoffice_migrate,
   '4human': app_4human,
   'abax': app_abax,
   'aksjonaer': app_aksjonaer,
   'amendo': app_amendo,
   'autogear': app_autogear,
-  'automations': app_automations,
   'baemingo': app_baemingo,
   'bikedesk': app_bikedesk,
   'billetto': app_billetto,
-  'budget': app_budget,
   'busy': app_busy,
   'caspeco': app_caspeco,
   'clockify': app_clockify,
@@ -129,7 +118,6 @@ const ROUTES = {
   'duell': app_duell,
   'easypractice': app_easypractice,
   'eduadmin': app_eduadmin,
-  'export': app_export,
   'extendago': app_extendago,
   'favrit': app_favrit,
   'fazile': app_fazile,
@@ -143,7 +131,6 @@ const ROUTES = {
   'huma': app_huma,
   'husleie': app_husleie,
   'hybel': app_hybel,
-  'import': app_import,
   'klarna': app_klarna,
   'kvalitetskontroll': app_kvalitetskontroll,
   'lab': (request) => app_lab(request),
@@ -166,8 +153,6 @@ const ROUTES = {
   'pipedrive': app_pipedrive,
   'planday': app_planday,
   'pleo': app_pleo,
-  'power-bi': app_power_bi,
-  'poweroffice-migrate': app_poweroffice_migrate,
   'prestashop': app_prestashop,
   'proresult': app_proresult,
   'proteria': app_proteria,
@@ -180,7 +165,6 @@ const ROUTES = {
   'rafisklaget': app_rafisklaget,
   'recman': app_recman,
   'revolut': app_revolut,
-  'saft': app_saft,
   'salesforce': app_salesforce,
   'severa': app_severa,
   'sharefox': app_sharefox,
@@ -213,7 +197,7 @@ const ROUTES = {
 };
 
 /** Retired apps that duplicated the ReAI UI; old links land on the catalog. */
-const RETIRED = new Set(['brreg-leads', 'accountant-hub', 'assets', 'gift-cards', 'mrr', 'stock-count', 'ads-spend', 'acubiz', 'airbnb', 'aspit', 'autonet', 'autopass', 'checkin', 'cordel', 'fenistra', 'fixit', 'fresha', 'hano', 'hoopla', 'ledigtime', 'lightspeed', 'logistra', 'membro', 'mews', 'milient', 'minuba', 'munu', 'opter', 'opus-dental', 'pasientsky', 'pckasse', 'propely', 'quickorder', 'simployer', 'spond-rubic', 'susoft', 'svenn', 'timma', 'unibo', 'visbook', 'wolt-foodora', 'z-report', 'tripletex-migrate', 'fiken-migrate']);
+const RETIRED = new Set(['brreg-leads', 'accountant-hub', 'assets', 'gift-cards', 'mrr', 'stock-count', 'ads-spend', 'acubiz', 'airbnb', 'aspit', 'autonet', 'autopass', 'checkin', 'cordel', 'fenistra', 'fixit', 'fresha', 'hano', 'hoopla', 'ledigtime', 'lightspeed', 'logistra', 'membro', 'mews', 'milient', 'minuba', 'munu', 'opter', 'opus-dental', 'pasientsky', 'pckasse', 'propely', 'quickorder', 'simployer', 'spond-rubic', 'susoft', 'svenn', 'timma', 'unibo', 'visbook', 'wolt-foodora', 'z-report', 'tripletex-migrate', 'fiken-migrate', 'automations', 'export', 'budget', 'power-bi', 'saft', 'poweroffice-migrate', '24sevenoffice-migrate', 'import']);
 
 /**
  * Single Cloudflare Worker for apps.reai.no.
