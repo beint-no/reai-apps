@@ -17,12 +17,6 @@ export interface SessionData {
   issuedAt: number;
 }
 
-export interface PublicSession {
-  connected: boolean;
-  tenantId: number;
-  tenants: ReAITenant[];
-}
-
 export interface CompanySettings {
   company: {
     name: string;
@@ -52,19 +46,4 @@ export interface VoucherSummary {
   id: number;
   number: string;
   description: string | null;
-}
-
-export interface JournalEntryInput {
-  date: string;
-  account: string;
-  minor: number;
-  reference: string;
-  description: string;
-}
-
-export interface HybelPayload {
-  sourceOrganization: string;
-  month: string;
-  fingerprint: string;
-  entries: JournalEntryInput[];
 }

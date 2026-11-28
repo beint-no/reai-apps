@@ -1,6 +1,7 @@
 // @ts-check
 
-const APP_CSP = [
+/** Content-Security-Policy for every /app/* HTML response and shared asset. */
+export const APP_CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
@@ -79,24 +80,6 @@ export function requireSameOrigin(request) {
   }
 
   return errorResponse('Cross-origin request rejected.', 403);
-}
-
-/**
- * Reads and parses a bounded JSON request body.
- * @param {Request} request
- * @param {number} [maxBytes]
- * @returns {Promise<unknown>}
- */
-export async function readJsonBody(request, maxBytes = 2_000_000) {
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > maxBytes) {
-    throw new HttpError(413, 'Request payload exceeds size limit.');
-  }
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new HttpError(400, 'Request body must be valid JSON.');
-  }
 }
 
 /**

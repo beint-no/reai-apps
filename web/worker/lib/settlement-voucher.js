@@ -100,17 +100,6 @@ export function makeSettlement(input) {
 }
 
 /**
- * Totals per kind (signed by payout effect).
- * @param {Settlement} s
- */
-export function settlementTotals(s) {
-  /** @type {Record<SettlementKind, number>} */
-  const t = { sales: 0, refunds: 0, chargebacks: 0, fees: 0, balance: 0, other: 0 };
-  for (const p of s.parts) t[p.kind] += p.minor;
-  return t;
-}
-
-/**
  * Signed voucher postings for one settlement (positive debit, negative credit), before row pairing.
  * @param {Settlement} s
  * @param {{ bankAccount: string, companyBankId: number, accounts: SettlementAccounts, feeVatCode: string, brand: string, statedVatOnly?: boolean }} opts
