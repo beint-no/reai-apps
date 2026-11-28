@@ -2,13 +2,7 @@ baseURL: https://apps.reai.no/
 title: ReAI Apps
 endpoints:
   - /app/hybel/
-  - /app/poweroffice-migrate/
-  - /app/24sevenoffice-migrate/
   - /app/aksjonaer/
-  - /app/budget/
-  - /app/automations/
-  - /app/import/
-  - /app/export/
   - /app/hubspot/
   - /app/pipedrive/
   - /app/stripe/
@@ -53,11 +47,9 @@ endpoints:
   - /app/husleie/
   - /app/quinyx/
   - /app/severa/
-  - /app/saft/
   - /app/squarespace/
   - /app/paddle/
   - /app/salesforce/
-  - /app/lab/
   - /app/auth/session
   - /app/auth/device/start
   - /app/auth/device/poll
@@ -68,14 +60,6 @@ endpoints:
   - /app/hybel/parse
   - /app/hybel/validate
   - /app/hybel/voucher
-  - /app/import/template
-  - /app/import/sample
-  - /app/import/preview
-  - /app/import/run
-  - /app/import/export
-  - /app/export/sample
-  - /app/export/preview
-  - /app/export/download
   - /app/hubspot/sample
   - /app/hubspot/scan
   - /app/hubspot/create
@@ -233,10 +217,6 @@ endpoints:
   - /app/severa/sample
   - /app/severa/preview
   - /app/severa/import
-  - /app/saft/sample
-  - /app/saft/preview
-  - /app/saft/export
-  - /app/saft/import-party
   - /app/squarespace/sample
   - /app/squarespace/preview
   - /app/paddle/sample
@@ -244,7 +224,6 @@ endpoints:
   - /app/paddle/book
   - /app/salesforce/sample
   - /app/salesforce/preview
-  - /app/lab/ping
   - /app/duell/
   - /app/baemingo/
   - /app/amendo/
@@ -272,7 +251,6 @@ endpoints:
   - /app/provet-cloud/
   - /app/psykbase/
   - /app/pindena/
-  - /app/power-bi/
   - /app/bikedesk/
   - /app/billetto/
   - /app/driversnote/

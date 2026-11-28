@@ -259,20 +259,6 @@
     "path": "web/worker/apps/fazile/",
     "route": "/app/fazile/"
   },
-  "import-web": {
-    "name": "ReAI Spreadsheet Import",
-    "platform": "web",
-    "industry": "operations",
-    "path": "web/worker/apps/import/",
-    "route": "/app/import/"
-  },
-  "export-web": {
-    "name": "ReAI BI & Accounting Export",
-    "platform": "web",
-    "industry": "operations",
-    "path": "web/worker/apps/export/",
-    "route": "/app/export/"
-  },
   "ui-lab": {
     "name": "ReAI UI Component Lab",
     "platform": "web",
@@ -413,13 +399,6 @@
     "path": "web/worker/apps/severa/",
     "route": "/app/severa/"
   },
-  "saft-web": {
-    "name": "ReAI SAF-T NO",
-    "platform": "web",
-    "industry": "operations",
-    "path": "web/worker/apps/saft/",
-    "route": "/app/saft/"
-  },
   "squarespace-web": {
     "name": "ReAI Squarespace",
     "platform": "web",
@@ -441,40 +420,12 @@
     "path": "web/worker/apps/salesforce/",
     "route": "/app/salesforce/"
   },
-  "poweroffice-migrate-web": {
-    "name": "ReAI PowerOffice Switch",
-    "platform": "web",
-    "industry": "operations",
-    "path": "web/worker/apps/poweroffice-migrate/",
-    "route": "/app/poweroffice-migrate/"
-  },
-  "24sevenoffice-migrate-web": {
-    "name": "ReAI Finago Office Switch",
-    "platform": "web",
-    "industry": "operations",
-    "path": "web/worker/apps/24sevenoffice-migrate/",
-    "route": "/app/24sevenoffice-migrate/"
-  },
   "aksjonaer-web": {
     "name": "ReAI Aksjonær & Shares",
     "platform": "web",
     "industry": "operations",
     "path": "web/worker/apps/aksjonaer/",
     "route": "/app/aksjonaer/"
-  },
-  "budget-web": {
-    "name": "ReAI Company Budget",
-    "platform": "web",
-    "industry": "operations",
-    "path": "web/worker/apps/budget/",
-    "route": "/app/budget/"
-  },
-  "automations-web": {
-    "name": "ReAI Make / Zapier / n8n",
-    "platform": "web",
-    "industry": "operations",
-    "path": "web/worker/apps/automations/",
-    "route": "/app/automations/"
   },
   "4human-web": {
     "name": "ReAI 4human HRM Employee Sync",
@@ -566,13 +517,6 @@
     "industry": "operations",
     "path": "web/worker/apps/pindena/",
     "route": "/app/pindena/"
-  },
-  "power-bi-web": {
-    "name": "ReAI Power BI Feed",
-    "platform": "web",
-    "industry": "operations",
-    "path": "web/worker/apps/power-bi/",
-    "route": "/app/power-bi/"
   },
   "proresult-web": {
     "name": "ReAI Proresult Hours Import",
