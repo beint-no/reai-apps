@@ -8,8 +8,26 @@ import { reaiCard } from './ui.js';
  * @typedef {(input: string | URL, init?: RequestInit) => Promise<Response>} FetchLike
  */
 
-const PRIVATE_HOST_RE =
-  /^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?$)|(\.local|\.internal)$/i;
+/** Loopback, private, link-local, CGNAT and "this network" IPv4 ranges. */
+const PRIVATE_IPV4_RE = /^(0|10|127)\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\.|^192\.168\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./;
+/**
+ * IPv6 unspecified and loopback, unique local (fc00::/7), link-local (fe80::/10), and addresses that embed
+ * IPv4: mapped (::ffff:0:0/96), compatible (::/96) and NAT64 (64:ff9b::/96). The URL parser serializes IPv6
+ * in lowercase without leading zeros.
+ */
+const PRIVATE_IPV6_RE = /^\[(::1?|f[cd][0-9a-f]{2}:.*|fe[89ab][0-9a-f]:.*|::ffff:.*|::[0-9a-f]{1,4}(:[0-9a-f]{1,4})?|64:ff9b::.*)\]$/;
+
+/**
+ * True for hosts that name the local machine or a private network. The URL parser already normalizes
+ * decimal, octal and hex IPv4 forms to dotted quads.
+ * @param {string} hostname URL hostname (lowercase, IPv6 in brackets)
+ */
+function isPrivateHost(hostname) {
+  const host = hostname.replace(/\.$/, '');
+  if (/^[0-9]+(\.[0-9]+){3}$/.test(host)) return PRIVATE_IPV4_RE.test(host);
+  if (host.startsWith('[')) return PRIVATE_IPV6_RE.test(host);
+  return host === '' || host === 'localhost' || /\.(localhost|local|internal)$/.test(host);
+}
 
 /**
  * Validates that an upstream API URL uses a public https:// host (SSRF guard).
@@ -23,7 +41,7 @@ export function assertPublicHttpsUrl(rawUrl) {
   } catch {
     throw new HttpError(400, 'Enter a valid https:// API URL.');
   }
-  if (parsed.protocol !== 'https:' || PRIVATE_HOST_RE.test(parsed.hostname)) {
+  if (parsed.protocol !== 'https:' || isPrivateHost(parsed.hostname)) {
     throw new HttpError(400, 'API URL must use a public https:// host.');
   }
   return parsed;
