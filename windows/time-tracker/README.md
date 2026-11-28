@@ -16,7 +16,7 @@ The app is self-contained: no .NET installation, developer tools or administrato
 
 The release includes `SHA256SUMS`. To check a download, run `Get-FileHash .\ReAI-Time-Tracker-Windows-x64.zip -Algorithm SHA256` in PowerShell (use the ARM64 filename when applicable) and compare with the matching checksum. Checksums detect changed downloads; they are not a trusted publisher signature.
 
-To update, close the app and extract the new release into a new folder. Your connection and saved app data remain in your Windows user profile. To uninstall, close the app and delete the extracted folder. Disconnect/revoke access and remove the local data described below if you also want to remove your connection and history.
+To update, close the app and extract the new release over the old folder. Your connection and saved app data remain in your Windows user profile. To uninstall, close the app and delete the extracted folder. Disconnect/revoke access and remove the local data described below if you also want to remove your connection and history.
 
 [Windows security behavior](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
 
