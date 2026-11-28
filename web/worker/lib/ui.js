@@ -134,7 +134,7 @@ const APP_LINKS = [
   ['/app/toggl/', 'Toggl Track'],
   ['/app/clockify/', 'Clockify'],
   ['/app/harvest/', 'Harvest'],
-  ['/app/tidsbanken/', 'Tidsbanken / SmartDok'],
+  ['/app/tidsbanken/', 'Tidsbanken'],
   ['/app/pleo/', 'Pleo Expenses'],
   ['/app/revolut/', 'Revolut Business'],
   ['/app/hybel/', 'Hybel'],

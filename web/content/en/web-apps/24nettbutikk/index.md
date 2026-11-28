@@ -18,7 +18,7 @@ The integration fetches the products and the paid orders for one month from 24Ne
 
 The ReAI customer is matched by organisation number or email address. Orders paid partly with a gift card must be booked by hand.
 
-Pair it with the [Vipps](/web-apps/vipps/), [Klarna](/web-apps/klarna/) and [Nets Easy](/web-apps/nets/) reconcilers.
+Pair it with the [Vipps](/web-apps/vipps/), [Klarna](/web-apps/klarna/) and [Nexi Checkout](/web-apps/nets/) reconcilers.
 
 ## Setup
 

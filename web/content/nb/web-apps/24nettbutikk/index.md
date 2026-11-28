@@ -18,7 +18,7 @@ Integrasjonen henter produktene og de betalte ordrene for én måned fra 24Nettb
 
 Kunden i ReAI finnes ut fra organisasjonsnummer eller e-postadresse. Ordrer som er betalt delvis med gavekort må føres for hånd.
 
-Bruk gjerne integrasjonen sammen med avstemming for [Vipps](/web-apps/vipps/), [Klarna](/web-apps/klarna/) og [Nets Easy](/web-apps/nets/).
+Bruk gjerne integrasjonen sammen med avstemming for [Vipps](/web-apps/vipps/), [Klarna](/web-apps/klarna/) og [Nexi Checkout](/web-apps/nets/).
 
 ## Slik kobler du 24Nettbutikk til ReAI
 
