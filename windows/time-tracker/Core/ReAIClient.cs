@@ -21,6 +21,7 @@ public sealed class ReAIClient : IDisposable
         using var request = new HttpRequestMessage(payload == null ? HttpMethod.Get : HttpMethod.Post, path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Headers.AcceptLanguage.ParseAdd("en");
         if (company != null) request.Headers.Add("X-Tenant-Id", company.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (payload != null) request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
         using var response = await http.SendAsync(request, cancellation);

@@ -1,5 +1,4 @@
 using Microsoft.UI.Xaml;
-using ReAI.TimeTracker.Core;
 
 namespace ReAI.TimeTracker;
 
