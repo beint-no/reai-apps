@@ -6,10 +6,10 @@ Single-origin, single-Worker web platform hosted on `apps.reai.no`.
 
 - Everything outside `/app/*` is pure static HTML, plain modern CSS and AVIF/SVG assets built with `lyn` (`https://github.com/beint-no/lyn`) and served directly from Cloudflare edge without running the Worker.
 - `/app/*` routes to the single Cloudflare Worker (`worker.js`), which dispatches cleanly to encapsulated JS modules under `worker/lib/` and `worker/apps/`.
-- Interactive apps are server-rendered with auto-escaping `html\`...\`` tagged templates (`worker/lib/html.js`), HTMX 4 (`apps/shared/vendor/htmx-4.0.2.min.js`) and zero-framework Declarative Shadow DOM Web Components (`worker/lib/ui.js`) to eliminate FOUC.
+- Interactive apps are server-rendered with auto-escaping `html\`...\`` tagged templates (`worker/lib/html.js`), HTMX 4 (vendored in `apps/shared/vendor/`) and zero-framework Declarative Shadow DOM Web Components (`worker/lib/ui.js`) to eliminate FOUC.
 - ReAI authentication runs strictly server-to-server inside `worker/lib/auth.js`. Access tokens are encrypted with AES-256-GCM inside an `HttpOnly; Secure; SameSite=Lax; Path=/app` cookie and never touch `localStorage` or browser JS.
-- Plain modern ESM JavaScript with strict JSDoc (`// @ts-check`, `tsconfig.json` `checkJs: true`, `strict: true`) — zero bundler and zero runtime npm dependencies.
-- Modern browser platform only (Baseline Newly Available is encouraged whenever it simplifies or speeds up the site): AVIF images, `@view-transition`, `interpolate-size`, `@starting-style`, `content-visibility`, native CSS nesting, `@layer`, `color-mix()`, Popover API, Invoker Commands (`command`/`commandfor`), Declarative Shadow DOM, Web Crypto and native ESM. Never add polyfills or legacy fallbacks—outdated browsers receive a notice to update.
+- Plain modern ESM JavaScript with strict JSDoc (`// @ts-check`, `tsconfig.json` `checkJs: true`, `strict: true`), with zero bundler and zero runtime npm dependencies.
+- Modern browser platform only (Baseline Newly Available is encouraged whenever it simplifies or speeds up the site): AVIF images, `@view-transition`, `interpolate-size`, `@starting-style`, `content-visibility`, native CSS nesting, `@layer`, `color-mix()`, Popover API, Invoker Commands (`command`/`commandfor`), Declarative Shadow DOM, Web Crypto and native ESM. Never add polyfills or legacy fallbacks; outdated browsers receive a notice to update.
 
 ## Commands
 
@@ -49,4 +49,4 @@ wrangler secret put SESSION_SECRET --config web/wrangler.jsonc
 - Each app lives in its own folder, `web/worker/apps/<slug>/`, with `index.js` (exports `handle`) and `AGENTS.md`. Read the folder's `AGENTS.md` before changing an integration.
 - `AGENTS.md` links the vendor's current API documentation and records the API version, auth, endpoints used, ReAI endpoints and caveats. Update it in the same change as the code, including the "Last verified" date.
 - Use only documented endpoints on the newest API version, with server-side filtering and paging; never invent hosts, paths or fields. Build only for active vendors whose customers can get an API key (or a documented export when no API exists).
-- Shared helpers belong in `web/worker/lib/` (`csv.js`, `norway.js`, `voucher-rows.js`, `api-http.js`, `settlement-voucher.js` for one review voucher per payment provider settlement); apps never import from another app's folder.
+- Shared helpers belong in `web/worker/lib/`; apps never import from another app's folder. Payment provider settlements use `settlement-voucher.js` for one review voucher per settlement.

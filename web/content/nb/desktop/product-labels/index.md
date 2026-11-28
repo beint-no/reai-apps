@@ -1,6 +1,6 @@
 ---
 title: Produkt- og prisetiketter for Mac
-seoTitle: ReAI Produktetiketter — Skriv ut prislapper og strekkoder fra Mac
+seoTitle: "ReAI Produktetiketter: Skriv ut prislapper og strekkoder fra Mac"
 description: Skriv ut prislapper, variantdetaljer og strekkoder direkte fra varekatalogen i ReAI på Mac med støtte for bulkutskrift og flere valutaer.
 summary: Lag og masseutskriv prislapper, produktdetaljer og strekkoder direkte fra varekatalogen i ReAI.
 industry: ecommerce-logistics

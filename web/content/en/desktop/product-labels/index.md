@@ -1,6 +1,6 @@
 ---
 title: "Product & Price Labels for Mac"
-seoTitle: "ReAI Product Labels — Print Price Tags & Barcodes from ReAI on Mac"
+seoTitle: "ReAI Product Labels: Print Price Tags & Barcodes from ReAI on Mac"
 description: Print price tags, variant details and barcodes directly from your ReAI product catalog in bulk on macOS with multi-currency support.
 summary: Create and batch-print price tags, product details and barcodes directly from your ReAI catalog.
 industry: ecommerce-logistics

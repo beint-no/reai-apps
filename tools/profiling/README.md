@@ -42,7 +42,7 @@ If Instruments needs tracing permission, open it normally and follow macOS's dev
 
 ### Empty SwiftUI lane
 
-On the tested Xcode/Instruments 27.2 and macOS 27.2 setup, the synthetic apps rendered and produced symbolicated CPU samples, but the SwiftUI instrument reported **“Trace file had no SwiftUI data.”** The helper exports the update table and warns when it has no rows. This is missing instrumentation, not evidence that views did not update. Do not report view-update counts or make SwiftUI invalidation fixes from that lane.
+The SwiftUI instrument can report **“Trace file had no SwiftUI data.”** even when the fixture rendered and produced symbolicated CPU samples. The helper exports the update table and warns when it has no rows. This is missing instrumentation, not evidence that views did not update. Do not report view-update counts or make SwiftUI invalidation fixes from that lane.
 
 Use the Time Profiler lane included in the recording, or make an explicit CPU recording:
 
@@ -50,14 +50,14 @@ Use the Time Profiler lane included in the recording, or make an explicit CPU re
 uv run --script tools/profiling/apple.py labels --output /tmp/reai-labels-cpu --template 'Time Profiler'
 ```
 
-The following export commands were verified locally. CPU exports can be very large; normally inspect the trace in Instruments instead of loading the full XML into memory.
+CPU exports can be very large; normally inspect the trace in Instruments instead of loading the full XML into memory.
 
 ```sh
 xcrun xctrace export --input /tmp/reai-labels-before/profile.trace --toc --output /tmp/reai-labels-toc.xml
 xcrun xctrace export --input /tmp/reai-labels-before/profile.trace --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]' --output /tmp/reai-labels-cpu.xml
 ```
 
-## .NET: preview runtime-async comparison
+## .NET: runtime-async comparison
 
 Install the SDK pinned in `windows/global.json`. Run this from the repository root, after stopping Instruments and other builds:
 
@@ -71,25 +71,6 @@ The harness calls the actual Time Tracker `Account` method through a fake HTTP h
 
 For each mode, the default is five paired runs of 100,000 iterations, alternating which variant runs first. Every process warms the JIT before measurement. Build time is excluded. `stateMachines` must be `true` for the baseline and `false` for runtime async; otherwise the helper rejects the comparison. It saves raw samples, medians and environment metadata as JSON.
 
-Compare `bytesPerIteration`, `cpuMs` and `elapsedMs`, including the spread of individual runs. The runtime-async switch is still a preview feature. Leave production compiler settings unchanged unless representative behavior, cancellation/errors and native Windows operation have been checked and the user benefit warrants it. Do not add preview compiler flags just to improve this synthetic benchmark.
+Compare `bytesPerIteration`, `cpuMs` and `elapsedMs`, including the spread of individual runs. Leave production compiler settings unchanged unless representative behavior, cancellation/errors and native Windows operation have been checked and the user benefit warrants it. Do not add preview compiler flags just to improve this synthetic benchmark.
 
-## Initial measurements — 10 November 2026
-
-Apple M5 Max, arm64, macOS 27.2; Swift 6.4.2 / Instruments 27.2; .NET SDK 11.0.100 and runtime 11.0.0. These are observations, not performance thresholds.
-
-- Product Labels generated a 1,000-page synthetic price PDF in approximately **0.13–0.14 seconds** per repetition. There was no evidence here to justify a renderer cache or threading rewrite.
-- Import's 10,000-row review fixture (Import has since been removed) completed its 40 local exclusions. Its reported duration includes the intentional pauses; it is not a per-update latency measurement.
-- Both SwiftUI recordings contained CPU samples but no SwiftUI update events, so no view-invalidation optimization was made.
-
-The first runtime-async comparison used five alternating pairs, 100,000 iterations per sample. Each iteration then called both the Import and Time Tracker clients, so these per-iteration numbers are not comparable with the current one-call harness:
-
-| Fake handler | Compiler async: bytes / iteration | Runtime async: bytes / iteration | Median wall time, compiler / runtime |
-| --- | ---: | ---: | ---: |
-| Immediately completed | 7,888 | 7,152 | 1,085 / 989 ms |
-| Suspends once | 8,599 | 7,939 | 2,335 / 1,689 ms |
-
-Allocations fell by roughly 8–9%. Timing was less stable: the suspending baseline ranged from 1,542 to 2,433 ms, while runtime async ranged from 1,572 to 1,746 ms. This supports further evaluation, not an end-to-end throughput claim. Production Core projects retain their default compiler async setting.
-
-The printer migration was checked separately with harmless commands for exact argument/output handling, non-zero exit, output limits and prompt cancellation of a sleeping process. No physical print was submitted or verified. Existing submission journals and ambiguous-print recovery remain authoritative.
-
-References: [Apple SwiftUI profiling](https://developer.apple.com/videos/play/wwdc2025/306/), [.NET runtime async](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/runtime#runtime-async), [Swift Subprocess](https://github.com/swiftlang/swift-subprocess).
+References: [Apple SwiftUI profiling](https://developer.apple.com/videos/play/wwdc2025/306/), [.NET runtime async](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/runtime#runtime-async).

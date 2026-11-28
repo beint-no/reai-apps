@@ -1,6 +1,6 @@
 # ReAI Time Tracker
 
-A macOS menu-bar app for starting and stopping your ReAI timesheet timer. Swift 6.4, SwiftUI, no third-party dependencies.
+A macOS menu-bar app for starting and stopping your ReAI timesheet timer.
 
 ## Install
 
@@ -48,25 +48,18 @@ Pending requests and recent-work metadata are stored under `~/Library/Applicatio
 
 ## Development
 
-From the repository root, with Swift 6.4 and Apple's macOS SDK installed:
+From the repository root, with the Swift version in [.swift-version](../../.swift-version) and Apple's macOS SDK installed:
 
 ```sh
 tools/apple/build.py time-tracker
 ```
 
-Set `SWIFT_BIN` if Swift 6.4 is not your default toolchain. Development builds appear in `dist/time-tracker/`.
+Set `SWIFT_BIN` if that Swift is not your default toolchain. Development builds appear in `dist/time-tracker/`.
 See the shared [release instructions](../../tools/apple/README.md).
 
 ## API connection
 
-Any native app, CLI or server-side integration can connect without registering with ReAI:
-
-1. POST `/oauth/device/authorize` as form data with a self-chosen `client_id` and optional `client_name`.
-2. Display `user_code` and open `verification_uri_complete`. The user compares the code, chooses a company, and approves in ReAI.
-3. Poll `/oauth/device/token` with `client_id`, `device_code`, and `grant_type=urn:ietf:params:oauth:grant-type:device_code`.
-   Respect the returned interval, backoff and expiry.
-4. Store `access_token` securely. Call `/api/me` to get the approved company, then send its ID as `X-Tenant-Id` on API calls.
-
+The app uses the registration-free device flow described in the [repository README](../../README.md#connect-your-own-app-to-reai).
 The tracker uses `time-tracker` / `ReAI Time Tracker`. Names are self-declared, not publisher verification.
 Start and stop use `/api/project-timer/start` and `/api/project-timer/stop` with durable request/timer IDs.
 See the [public API contract](https://app.reai.no/openapi/public).
