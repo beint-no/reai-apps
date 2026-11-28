@@ -53,7 +53,6 @@ endpoints:
   - /app/auth/session
   - /app/auth/device/start
   - /app/auth/device/poll
-  - /app/auth/token
   - /app/auth/company
   - /app/auth/logout
   - /app/hybel/sample

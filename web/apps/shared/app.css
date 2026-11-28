@@ -343,12 +343,6 @@
     }
   }
 
-  .token-form {
-    display: grid;
-    gap: 8px;
-    margin-top: 10px;
-  }
-
   .device-box {
     display: grid;
     gap: 12px;
