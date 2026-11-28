@@ -9,11 +9,10 @@ on:
         options: [product-labels, shipping, pos-print-bridge, time-tracker, document-scanner]
   pull_request:
     paths: ['apple/**', 'tools/apple/**', 'apps.json', '.swift-version', '.github/actions/**', '.github/workflows/apps.yml']
-  # Not on push to main: the pull request already built the change. Tags still build
-  # and release (path filters do not apply to tag pushes).
+  # Not on push to main: the pull request already built the change. Release tags
+  # always build and release; GitHub does not evaluate path filters for tag pushes.
   push:
     tags: ['*/v*']
-    paths: ['apple/**', 'tools/apple/**', 'apps.json', '.github/actions/**', '.github/workflows/apps.yml']
 permissions:
   contents: read
 concurrency:
@@ -26,7 +25,7 @@ jobs:
       matrix: ${{ steps.apps.outputs.matrix }}
       has_apps: ${{ steps.apps.outputs.has_apps }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -43,7 +42,7 @@ jobs:
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/swift
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -54,7 +53,7 @@ jobs:
           APP_ID: ${{ matrix.id }}
           APP_VERSION: ${{ matrix.version }}
         run: python3 tools/apple/build.py "$APP_ID" --version "$APP_VERSION"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.id }}-unsigned
           path: dist/${{ matrix.id }}/unsigned.zip
@@ -72,8 +71,8 @@ jobs:
       contents: write
       actions: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ matrix.id }}-unsigned
           path: dist/${{ matrix.id }}
@@ -96,7 +95,7 @@ jobs:
         run: python3 tools/apple/release.py "$APP_ID" --version "$APP_VERSION"
       - name: Preserve notarization diagnostics
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.id }}-notarization
           path: dist/${{ matrix.id }}/notarization*

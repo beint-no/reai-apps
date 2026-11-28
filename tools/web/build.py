@@ -76,6 +76,7 @@ def sync_releases(offline: bool) -> None:
                 entry['arm64Url'] = fallback
             data[app_id] = entry
 
+    # Generated on every build and ignored by Git, so builds and deploys leave the tree clean.
     target = WEB / 'data' / 'releases.json'
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(data, indent=2) + '\n')

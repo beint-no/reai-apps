@@ -2,7 +2,8 @@ version: 2
 updates:
 - package-ecosystem: nuget
   directories:
-  - /windows/import
+  - /windows/document-scanner
+  - /windows/pos-print-bridge
   - /windows/shipping
   - /windows/time-tracker
   schedule:
@@ -34,7 +35,6 @@ updates:
   open-pull-requests-limit: 5
 - package-ecosystem: swift
   directories:
-  - /apple/import
   - /apple/product-labels
   - /apple/shipping
   schedule:
