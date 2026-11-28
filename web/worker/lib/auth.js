@@ -398,7 +398,7 @@ export async function handleAuth(request, env) {
       });
       const data = /** @type {{ access_token?: string, error?: string }} */ (await upstream.json());
       if (upstream.ok && typeof data.access_token === 'string') {
-        return establishSessionResponse(env, request, data.access_token, clientId, clientName);
+        return await establishSessionResponse(env, request, data.access_token, clientId, clientName);
       }
       if (data.error === 'authorization_pending' || data.error === 'slow_down') {
         const nextInterval = data.error === 'slow_down' ? Math.min(15, interval + 5) : interval;
