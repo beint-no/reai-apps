@@ -134,7 +134,7 @@ const APP_LINKS = [
   ['/app/toggl/', 'Toggl Track'],
   ['/app/clockify/', 'Clockify'],
   ['/app/harvest/', 'Harvest'],
-  ['/app/tidsbanken/', 'Tidsbanken / SmartDok'],
+  ['/app/tidsbanken/', 'Tidsbanken'],
   ['/app/pleo/', 'Pleo Expenses'],
   ['/app/revolut/', 'Revolut Business'],
   ['/app/hybel/', 'Hybel'],
@@ -225,7 +225,7 @@ export function appShell(props) {
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/app/shared/tokens.css">
   <link rel="stylesheet" href="/app/shared/app.css">
-  <script src="/app/shared/vendor/htmx-4.0.0.min.js" defer></script>
+  <script src="/app/shared/vendor/htmx-4.0.2.min.js" defer></script>
   <script type="module" src="/app/shared/ui.js"></script>
 </head>
 <body>

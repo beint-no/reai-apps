@@ -1,8 +1,8 @@
 ---
-title: CRM, timer, kort og BI
-seoTitle: CRM, timeregistrering, firmakort og BI — Integrasjoner for ReAI
-description: Synkroniser HubSpot og Pipedrive, importer timer fra Toggl, Clockify, Harvest og Tidsbanken, bokfør Pleo, Revolut og klinikkoppgjør, samt eksporter til Excel og Power BI.
-summary: CRM, timeregistrering, firmakort, booking/klinikk, CSV-import og BI-eksport.
+title: CRM, timer, håndverk og HR
+seoTitle: "CRM, timeregistrering, håndverk og HR: integrasjoner for ReAI"
+description: Synkroniser HubSpot og Pipedrive, importer timer fra Toggl, Clockify, Harvest og Tidsbanken, og bokfør Pleo, Revolut, håndverksjobber, bemanning og klinikkoppgjør i ReAI.
+summary: CRM, timeregistrering, håndverk, bemanning, firmakort og booking/klinikk.
 industry: operations
 eyebrow: BRANSJE
 ---

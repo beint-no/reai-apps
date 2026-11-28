@@ -6,6 +6,7 @@ import { reaiBadge, reaiCallout, reaiCard } from './ui.js';
 
 const COOKIE_NAME = 'reai_app_session';
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 12;
+const USER_CODE_RE = /^[A-Z2-9]{5}-[A-Z2-9]{5}$/;
 
 /** @type {string | null} */
 let localDevSecret = null;
@@ -147,7 +148,9 @@ export async function readSession(env, request) {
     if (
       typeof parsed.accessToken !== 'string' ||
       !Array.isArray(parsed.tenants) ||
-      typeof parsed.tenantId !== 'number'
+      typeof parsed.tenantId !== 'number' ||
+      typeof parsed.issuedAt !== 'number' ||
+      Date.now() - parsed.issuedAt > SESSION_MAX_AGE_SECONDS * 1000
     ) {
       return null;
     }
@@ -160,7 +163,7 @@ export async function readSession(env, request) {
 /**
  * Renders the SSR HTMX ReAI connection panel.
  * @param {import('./types.d.ts').SessionData | null} session
- * @param {{ clientId?: string, clientName?: string, error?: string, pending?: { clientId: string, clientName: string, deviceCode: string, userCode: string, verificationUriComplete: string, interval: number } }} [opts]
+ * @param {{ clientId?: string, clientName?: string, error?: string, pending?: { clientId: string, clientName: string, deviceCode: string, userCode: string, approvalUrl: string, interval: number } }} [opts]
  * @returns {import('./html.js').SafeHtml}
  */
 export function renderConnectPanel(session, opts = {}) {
@@ -216,13 +219,12 @@ export function renderConnectPanel(session, opts = {}) {
             <input type="hidden" name="clientName" value="${p.clientName}">
             <input type="hidden" name="deviceCode" value="${p.deviceCode}">
             <input type="hidden" name="userCode" value="${p.userCode}">
-            <input type="hidden" name="verificationUriComplete" value="${p.verificationUriComplete}">
             <input type="hidden" name="interval" value="${pollSeconds}">
           </form>
           <p>Confirm this code in ReAI and choose your company:</p>
           <p class="device-code">${p.userCode}</p>
           <div class="inline-row">
-            <a class="button primary" href="${p.verificationUriComplete}" target="_blank" rel="noopener">Open ReAI approval ↗</a>
+            <a class="button primary" href="${p.approvalUrl}" target="_blank" rel="noopener">Open ReAI approval ↗</a>
             <form hx-post="/app/auth/logout" hx-target="#reai-connect" hx-swap="outerHTML">
               <input type="hidden" name="clientId" value="${p.clientId}">
               <input type="hidden" name="clientName" value="${p.clientName}">
@@ -261,6 +263,22 @@ export function renderConnectPanel(session, opts = {}) {
 function formStr(form, key, fallback = '') {
   const value = form.get(key);
   return typeof value === 'string' ? value.trim() : fallback;
+}
+
+/**
+ * The ReAI page where the user approves a device code. Built from the validated user code instead of
+ * trusting an address from the response or the browser form.
+ * @param {import('./types.d.ts').Env} env
+ * @param {string} userCode
+ * @returns {string}
+ */
+function approvalUrl(env, userCode) {
+  if (!USER_CODE_RE.test(userCode)) {
+    throw new HttpError(502, 'ReAI returned an invalid approval request. Start again.');
+  }
+  const url = new URL('/connect-app', reaiOrigin(env));
+  url.searchParams.set('user_code', userCode);
+  return url.href;
 }
 
 /**
@@ -339,6 +357,10 @@ export async function handleAuth(request, env) {
       const data = /** @type {{ device_code: string, user_code: string, verification_uri_complete: string, interval: number }} */ (
         await upstream.json()
       );
+      const approval = approvalUrl(env, String(data.user_code));
+      if (data.verification_uri_complete !== approval) {
+        throw new HttpError(502, 'ReAI returned an unexpected approval address.');
+      }
       return htmlResponse(
         renderConnectPanel(null, {
           clientId,
@@ -348,7 +370,7 @@ export async function handleAuth(request, env) {
             clientName,
             deviceCode: data.device_code,
             userCode: data.user_code,
-            verificationUriComplete: data.verification_uri_complete,
+            approvalUrl: approval,
             interval: data.interval || 5,
           },
         }),
@@ -358,9 +380,8 @@ export async function handleAuth(request, env) {
     if (pathname === '/app/auth/device/poll') {
       const deviceCode = formStr(form, 'deviceCode');
       const userCode = formStr(form, 'userCode');
-      const verificationUriComplete = formStr(form, 'verificationUriComplete');
       const interval = Number(formStr(form, 'interval', '5')) || 5;
-      if (!deviceCode) {
+      if (!deviceCode || !USER_CODE_RE.test(userCode)) {
         throw new HttpError(400, 'Missing authorization state. Start again.');
       }
       const body = new URLSearchParams({
@@ -377,7 +398,7 @@ export async function handleAuth(request, env) {
       });
       const data = /** @type {{ access_token?: string, error?: string }} */ (await upstream.json());
       if (upstream.ok && typeof data.access_token === 'string') {
-        return establishSessionResponse(env, request, data.access_token, clientId, clientName);
+        return await establishSessionResponse(env, request, data.access_token, clientId, clientName);
       }
       if (data.error === 'authorization_pending' || data.error === 'slow_down') {
         const nextInterval = data.error === 'slow_down' ? Math.min(15, interval + 5) : interval;
@@ -390,7 +411,7 @@ export async function handleAuth(request, env) {
               clientName,
               deviceCode,
               userCode,
-              verificationUriComplete,
+              approvalUrl: approvalUrl(env, userCode),
               interval: nextInterval,
             },
           }),
@@ -400,14 +421,6 @@ export async function handleAuth(request, env) {
         400,
         data.error === 'access_denied' ? 'Connection was declined in ReAI.' : 'Authorization expired. Start again.',
       );
-    }
-
-    if (pathname === '/app/auth/token') {
-      const token = formStr(form, 'token');
-      if (!token) {
-        throw new HttpError(400, 'Paste a ReAI user access token.');
-      }
-      return establishSessionResponse(env, request, token, clientId, clientName);
     }
 
     if (pathname === '/app/auth/company') {

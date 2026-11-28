@@ -1,4 +1,5 @@
 // @ts-check
+import { APP_CSP } from './http.js';
 
 const HTML_ESCAPE = /[&<>"']/g;
 /** @type {Record<string, string>} */
@@ -75,19 +76,6 @@ export function html(strings, ...values) {
   }
   return new SafeHtml(out);
 }
-
-const APP_CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
-  "connect-src 'self'",
-  "font-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join('; ');
 
 /**
  * Returns an HTML response (full page or HTMX fragment) with strict security headers.

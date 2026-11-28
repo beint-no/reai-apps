@@ -1,5 +1,4 @@
 /nb / 301
-/nb/* /:splat 301
 /web-apps/brreg-leads/ /web-apps/ 301
 /web-apps/accountant-hub/ /web-apps/ 301
 /web-apps/assets/ /web-apps/ 301
@@ -97,3 +96,10 @@
 /en/web-apps/24sevenoffice-migrate/ /en/web-apps/ 301
 /web-apps/import/ /web-apps/ 301
 /en/web-apps/import/ /en/web-apps/ 301
+/web-apps/close-check/ /web-apps/ 301
+/en/web-apps/close-check/ /en/web-apps/ 301
+/web-apps/inkasso/ /web-apps/ 301
+/en/web-apps/inkasso/ /en/web-apps/ 301
+/web-apps/kravia/ /web-apps/ 301
+/en/web-apps/kravia/ /en/web-apps/ 301
+/nb/* /:splat 301
