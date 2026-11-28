@@ -168,7 +168,7 @@ public sealed class MainWindow : Window
             clock.Text = Timing.Display(seconds); preview.Text = Timing.StopPreview(seconds);
             work.Text = (timer.ProjectName ?? (timer.ProjectId is int id ? $"Project #{id}" : "Without a project")) + (tracker.Activities.Find(a => a.Id == timer.ActivityId) is { } activity ? " · " + activity.Code : "");
             phase.Text = tracker.Synchronized ? "TRACKING" : "LAST KNOWN TIMER";
-            action.Content = seconds < 60 ? "Stop — no time saved yet" : "Stop & save";
+            action.Content = seconds < 60 ? "Stop (no time saved yet)" : "Stop & save";
         }
         else { clock.Text = "00:00:00"; phase.Text = tracker.Synchronized ? "READY" : "CHECKING CONNECTION"; work.Text = tracker.Selection.Label; preview.Text = tracker.ProjectNotice ?? "Choose work below, then start."; action.Content = "Start tracking"; }
         sync.Text = tracker.LastSync is { } time ? $"Last checked {time:HH:mm:ss} · checks every 30s, saves on Stop. Refresh an already-open ReAI timesheet to see changes." : "Timer status checks every 30 seconds. Saving happens on Stop.";

@@ -9,7 +9,7 @@ Merge the change, then open **[Actions → Windows apps](https://github.com/bein
 
 ```sh
 gh workflow run windows.yml --repo beint-no/reai-apps --ref main -f app=document-scanner-windows
-gh workflow run windows.yml --repo beint-no/reai-apps --ref main -f app=import-windows
+gh workflow run windows.yml --repo beint-no/reai-apps --ref main -f app=pos-print-bridge-windows
 gh workflow run windows.yml --repo beint-no/reai-apps --ref main -f app=shipping-windows
 gh workflow run windows.yml --repo beint-no/reai-apps --ref main -f app=time-tracker-windows
 ```
@@ -26,7 +26,7 @@ Run from the repository root on Windows:
 
 ```powershell
 ./tools/windows/build.ps1 -App time-tracker-windows -Architecture x64
-./tools/windows/build.ps1 -App import-windows -Architecture ARM64
+./tools/windows/build.ps1 -App shipping-windows -Architecture ARM64
 ```
 
 `build.ps1` publishes a self-contained folder and ZIP; `-Version 0.1.0` sets the app version. Local/check builds default to 0.0.0. `windows/global.json` pins the .NET SDK. Run local .NET commands from `windows/` so SDK selection applies.

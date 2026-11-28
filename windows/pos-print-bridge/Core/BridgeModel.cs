@@ -19,6 +19,8 @@ public sealed class BridgeModel(ReAIClient api, Store store, IRawPrinting printi
     private readonly Dictionary<long, Sale> sales = [];
     private TimeSpan clockOffset;
     private int failures;
+    /// <summary>Status shown while the ledger cannot be read or written.</summary>
+    private string ledgerStatus = "Paused: the receipt ledger could not be read.";
     private DateTimeOffset printerRetryAt = DateTimeOffset.MinValue;
 
     public event Action? Changed;
@@ -153,12 +155,19 @@ public sealed class BridgeModel(ReAIClient api, Store store, IRawPrinting printi
 
     private void AdjustClock(DateTimeOffset server) => clockOffset = server - DateTimeOffset.UtcNow;
 
-    /// <summary>Runs until cancelled: one poll and print pass, then a short wait.</summary>
+    /// <summary>Runs until cancelled: one poll and print pass, then a short wait. An unexpected error ends only that pass.</summary>
     public async Task Run(CancellationToken cancellation)
     {
         while (!cancellation.IsCancellationRequested)
         {
-            var delay = await Tick();
+            TimeSpan delay;
+            try { delay = await Tick(); }
+            catch (Exception e)
+            {
+                failures++;
+                delay = Backoff();
+                Status = $"Unexpected error ({e.Message}). Retrying in {delay.TotalSeconds:0} s.";
+            }
             Changed?.Invoke();
             try { await Task.Delay(delay, cancellation); } catch (OperationCanceledException) { return; }
         }
@@ -166,7 +175,7 @@ public sealed class BridgeModel(ReAIClient api, Store store, IRawPrinting printi
 
     private async Task<TimeSpan> Tick()
     {
-        if (!Readable) { Status = "Paused: the receipt ledger could not be read."; return TimeSpan.FromSeconds(30); }
+        if (!Readable) { Status = ledgerStatus; return TimeSpan.FromSeconds(30); }
         if (token == null || Company is not { } company) { Status = "Connect to ReAI to print receipts."; return TimeSpan.FromSeconds(5); }
         if (!Selecting) { Status = "Choose the cash points this computer prints for."; return TimeSpan.FromSeconds(5); }
         if (State.Paused) { Status = "Printing is paused."; return TimeSpan.FromSeconds(5); }
@@ -180,15 +189,18 @@ public sealed class BridgeModel(ReAIClient api, Store store, IRawPrinting printi
         {
             failures++;
             ConnectionProblem = e.Message;
-            var delay = TimeSpan.FromSeconds(Math.Min(60, Interval.TotalSeconds * Math.Pow(2, Math.Min(failures, 5))));
+            var delay = Backoff();
             Status = $"Could not reach ReAI. Retrying in {delay.TotalSeconds:0} s.";
             return delay;
         }
         await PrintPending();
+        if (!Readable) { Status = ledgerStatus; return TimeSpan.FromSeconds(30); }
         var where = State.AllCashPoints ? "all cash points" : State.CashPoints.Count == 1 ? $"cash point {State.CashPoints[0]}" : "cash points " + string.Join(", ", State.CashPoints);
         Status = !State.Printer.Configured ? "Choose a receipt printer." : PrinterProblem != null && Waiting > 0 ? $"{PrinterProblem} {Waiting} receipt(s) waiting." : $"Printing for {where}.";
         return Interval;
     }
+
+    private TimeSpan Backoff() => TimeSpan.FromSeconds(Math.Min(60, Interval.TotalSeconds * Math.Pow(2, Math.Min(failures, 5))));
 
     private async Task Poll(int? cashPoint, string accessToken, Company company)
     {
@@ -267,9 +279,25 @@ public sealed class BridgeModel(ReAIClient api, Store store, IRawPrinting printi
             catch (ReceiptException e) { Change(record, r => { r.State = ReceiptState.Blocked; r.Detail = e.Message + " Fix it in ReAI and click Print, or print the receipt from ReAI instead."; }); return true; }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException)
             { ConnectionProblem = e.Message; return false; }
+            var (previousState, previousAttempts, previousUpdate) = (record.State, record.Attempts, record.UpdatedAt);
             Change(record, r => { r.State = ReceiptState.Printing; r.Attempts++; });
-            var data = EscPos.Encode(elements, State.Printer.Columns, State.OpenDrawerForCash && ReceiptRenderer.HasCash(sale));
-            switch (await Send(data))
+            // Send only after the printing state reached disk; otherwise a restart would print this original again.
+            if (!Readable)
+            {
+                (record.State, record.Attempts, record.UpdatedAt) = (previousState, previousAttempts, previousUpdate);
+                Status = ledgerStatus;
+                Error = $"The receipt ledger could not be saved, so receipt {record.ReceiptNumber} was not printed. Printing is paused to prevent duplicates.";
+                return false;
+            }
+            SendOutcome outcome;
+            try { outcome = await Send(EscPos.Encode(elements, State.Printer.Columns, State.OpenDrawerForCash && ReceiptRenderer.HasCash(sale))); }
+            catch (Exception e)
+            {
+                // As after a crash mid-print: bytes may have reached the printer, so this receipt is never sent again.
+                Change(record, r => { r.State = ReceiptState.Uncertain; r.Detail = $"Printing stopped with an error ({e.Message}). Check the printer; make a copy in ReAI if no receipt came out."; });
+                throw;
+            }
+            switch (outcome)
             {
                 case SendOutcome.Sent:
                     Change(record, r => { r.State = ReceiptState.Printed; r.Detail = null; });
@@ -326,6 +354,11 @@ public sealed class BridgeModel(ReAIClient api, Store store, IRawPrinting printi
     {
         if (!Readable) return;
         try { store.Save(State); }
-        catch { Error = "The receipt ledger could not be saved. Printing is paused to prevent duplicates."; Readable = false; }
+        catch
+        {
+            Error = "The receipt ledger could not be saved. Printing is paused to prevent duplicates.";
+            ledgerStatus = "Paused: the receipt ledger could not be saved.";
+            Readable = false;
+        }
     }
 }

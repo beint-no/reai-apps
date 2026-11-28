@@ -360,7 +360,7 @@ public sealed class ShippingModel(ReAIClient api, Store store, IPrinting printin
         PrintRecord? receipt = null;
         try
         {
-            var submit = await printing.Label(await api.Label(shipment, key, company), state.Printer, $"ReAI {shipment} · {"Shipping label"}");
+            var submit = await printing.Label(await api.Label(shipment, key, company), state.Printer, $"ReAI {shipment} · Shipping label");
             state.Prints.RemoveAll(print => print.TenantId == company && print.ShipmentId == shipment);
             state.Prints.Insert(0, receipt = new() { TenantId = company, ShipmentId = shipment, State = "submitting", Printer = state.Printer });
             // Persist before handing off: a crash must never cause an automatic second print.

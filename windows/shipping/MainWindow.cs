@@ -225,7 +225,7 @@ public sealed class MainWindow : Window
     /// <summary>A label that already has a receipt is only printed again after explicit confirmation.</summary>
     private async Task Reprint(int shipment)
     {
-        if (!model.HasReceipt(shipment) || await Confirm("Print again? Check the printer queue first.", "1 × " + "Shipping label", "Print again")) await model.Reprint(shipment);
+        if (!model.HasReceipt(shipment) || await Confirm("Print again? Check the printer queue first.", "1 × Shipping label", "Print again")) await model.Reprint(shipment);
     }
 
     private void Render()
@@ -267,7 +267,7 @@ public sealed class MainWindow : Window
         orders.SelectedIndex = model.Orders.FindIndex(order => order.OrderId == model.Selected?.OrderId);
         empty.Text = model.History ? "Search all past orders by number, ID or ReAI link." : "No orders ready to ship. Find past labels in History.";
         empty.Visibility = Shown(model.Orders.Count == 0 && !model.LoadingOrders); more.Visibility = Shown(model.CanLoadMore);
-        count.Text = $"{model.TotalOrders} {"orders"}";
+        count.Text = $"{model.TotalOrders} orders";
 
         details.Children.Clear();
         void Add(params UIElement?[] items) { foreach (var item in items) if (item != null) details.Children.Add(item); }
@@ -292,20 +292,20 @@ public sealed class MainWindow : Window
         var unfinished = model.Unfinished.ToList();
         if (unfinished.Count > 0) Add(Text("Shipping requests to check", 16, bold: true));
         foreach (var operation in unfinished)
-            Add(Table(false, (Text($"{"Order"} #{operation.OrderId}"), Fill), (operation.State is "rejected" or "failed"
+            Add(Table(false, (Text($"Order #{operation.OrderId}"), Fill), (operation.State is "rejected" or "failed"
                 ? Command("Review parcel again", () => model.Review(operation), !model.Busy) : Command("Resume safely", () => model.Resume(operation), model.CanPrint), Auto)));
         if (unfinished.Count > 0) Add(Text("Resume checks the saved request and shipment before continuing. It never creates a replacement after an uncertain response.", 12, dim: true));
 
         var prints = model.Prints.Take(10).ToList();
         Add(Text("Recent prints", 16, bold: true), prints.Count == 0 ? Text("Printed documents will appear here.", dim: true) : null);
         foreach (var print in prints)
-            Add(Table(false, (Stack(2, Text($"{"Shipment"} #{print.ShipmentId} · {"Shipping label"}"), print.Printer == null ? null : Text(print.Printer, 12, dim: true),
+            Add(Table(false, (Stack(2, Text($"Shipment #{print.ShipmentId} · Shipping label"), print.Printer == null ? null : Text(print.Printer, 12, dim: true),
                 Text(print.State == "queued" ? "In printer queue" : "Check before reprinting", 12, dim: true)), Fill), (Command("Reprint", () => Reprint(print.ShipmentId), model.CanPrint), Auto)));
     }
 
     private StackPanel Saved(Shipment shipment) => Stack(8, Text(Shipment.StatusTitle(shipment.Status), 16, bold: true), Text(shipment.Recipient.Summary("\n")),
         Text($"{shipment.Parcel.WeightGrams} g · {shipment.Parcel.LengthCm:0.##} × {shipment.Parcel.WidthCm:0.##} × {shipment.Parcel.HeightCm:0.##} cm", dim: true),
-        shipment.CustomerCharge is { Amount: { } amount, CurrencyCode: { } currency } ? Text($"{"Shipping price"}: {amount:N2} {currency}", 16, bold: true) : null,
+        shipment.CustomerCharge is { Amount: { } amount, CurrencyCode: { } currency } ? Text($"Shipping price: {amount:N2} {currency}", 16, bold: true) : null,
         shipment.Error == null ? null : Warning(shipment.Error),
         !model.History && shipment.Actions.Contains("cancel") ? Command("Cancel preparation", model.CancelPreparation, !model.Busy) : null,
         shipment.InventoryRecordingPending || shipment.CustomerCharge.RecordingPending ? Warning("Booked shipment has pending recording in ReAI. Check its status before further action.") : null);
@@ -362,7 +362,7 @@ public sealed class MainWindow : Window
         {
             var service = model.Options?.Services.FirstOrDefault(service => service.CarrierCode + ":" + service.DeliveryMethod == rate.Service);
             var name = service == null ? rate.Name ?? rate.Service : service.CarrierName + " · " + (rate.Name ?? service.Name);
-            var choice = new RadioButton { GroupName = "rate", Content = $"{name} — {rate.Quote?.Display}", IsChecked = model.SelectedRate == rate.Id, IsEnabled = enabled };
+            var choice = new RadioButton { GroupName = "rate", Content = $"{name} · {rate.Quote?.Display}", IsChecked = model.SelectedRate == rate.Id, IsEnabled = enabled };
             choice.Click += async (_, _) => await model.ChooseRate(rate);
             rates.Children.Add(choice);
         }

@@ -4,7 +4,7 @@ Track your own work in ReAI, with or without a project. Native WinUI 3, Windows 
 
 ## Download
 
-[Download for Windows](https://beint-no.github.io/reai-apps/#time-tracker) — x64 for Intel/AMD PCs, ARM64 for ARM-based PCs. Check **Settings → System → About → System type** if unsure.
+[Download for Windows](https://beint-no.github.io/reai-apps/#time-tracker): x64 for Intel/AMD PCs, ARM64 for ARM-based PCs. Check **Settings → System → About → System type** if unsure.
 
 1. Download the ZIP for your processor from the app’s GitHub release.
 2. Right-click it → **Extract All**. Keep the entire extracted folder together.
@@ -16,7 +16,7 @@ The app is self-contained: no .NET installation, developer tools or administrato
 
 The release includes `SHA256SUMS`. To check a download, run `Get-FileHash .\ReAI-Time-Tracker-Windows-x64.zip -Algorithm SHA256` in PowerShell (use the ARM64 filename when applicable) and compare with the matching checksum. Checksums detect changed downloads; they are not a trusted publisher signature.
 
-To update, close the app and extract the new release into a new folder. Your connection and saved app data remain in your Windows user profile. To uninstall, close the app and delete the extracted folder. Disconnect/revoke access and remove the local data described below if you also want to remove your connection and history.
+To update, close the app and extract the new release over the old folder. Your connection and saved app data remain in your Windows user profile. To uninstall, close the app and delete the extracted folder. Disconnect/revoke access and remove the local data described below if you also want to remove your connection and history.
 
 [Windows security behavior](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
 
@@ -62,7 +62,7 @@ Pending operations, recent work and the last saved result are in `%LOCALAPPDATA%
 The SDK is pinned in [global.json](../global.json); this app’s [project](ReAI.TimeTracker.csproj) and lockfile record its Windows dependencies.
 
 On macOS, build the app-local logic from `windows/`: `dotnet build time-tracker/Core`.
-WinUI requires Windows. CI builds both apps for x64 and ARM64 and checks native startup on both architectures.
+WinUI requires Windows. CI builds both architectures and checks native startup.
 
 ```powershell
 ./tools/windows/build.ps1 -App time-tracker-windows -Architecture x64

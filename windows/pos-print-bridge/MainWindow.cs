@@ -266,7 +266,9 @@ public sealed class MainWindow : Window
                 {
                     action = Command("Print", async () =>
                     {
-                        if (await Confirm("Print this receipt?", "This receipt was never sent to the printer. It prints once.", "Print receipt")) await model.PrintOriginal(record.Id);
+                        if (!await Confirm("Print this receipt?", "This receipt was never sent to the printer. It prints once.", "Print receipt")) return;
+                        try { await model.PrintOriginal(record.Id); }
+                        catch (Exception e) { model.Error = e.Message; Render(); }
                     });
                     action.IsEnabled = !busy && printer.Configured;
                 }

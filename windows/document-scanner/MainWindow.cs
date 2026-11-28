@@ -25,7 +25,7 @@ public sealed class MainWindow : Window
     private readonly Updater updater;
     private readonly EventWaitHandle show = new(false, EventResetMode.AutoReset, ShowEvent);
     private string? staged;
-    private bool updating, quitting, hiddenNoticeShown;
+    private bool updating, quitting, hiddenNoticeShown, dialogOpen;
     private DateTime nextUpdateCheck, captureUntil;
     private uint captureSequence;
     private QuickDropWindow? quickDrop;
@@ -182,10 +182,18 @@ public sealed class MainWindow : Window
     private async Task<bool> Confirm(string title, string content, string action)
     {
         ShowWindow();
-        return await new ContentDialog
+        return await Show(new ContentDialog
         {
             XamlRoot = Content.XamlRoot, Title = title, Content = content, PrimaryButtonText = action, CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
-        }.ShowAsync() == ContentDialogResult.Primary;
+        }) == ContentDialogResult.Primary;
+    }
+    /// <summary>A window can show one ContentDialog at a time, but the notification area menu can ask for another. Returns null when one is already open.</summary>
+    private async Task<ContentDialogResult?> Show(ContentDialog dialog)
+    {
+        if (dialogOpen) return null;
+        dialogOpen = true;
+        try { return await dialog.ShowAsync(); }
+        finally { dialogOpen = false; }
     }
 
     internal void ShowWindow()
@@ -300,7 +308,7 @@ public sealed class MainWindow : Window
 
     private async Task ScanDocument()
     {
-        if (model.Company == null) return;
+        if (model.Company == null || dialogOpen) return;
         var devices = new ComboBox { Header = "Scanner", PlaceholderText = "Looking for scanners…", MinWidth = 320 };
         var sources = new ComboBox { Header = "Source", MinWidth = 200 };
         var resolution = new ComboBox { Header = "Resolution", ItemsSource = new List<string> { "150 dpi", "300 dpi" }, SelectedIndex = 1 };
@@ -356,7 +364,7 @@ public sealed class MainWindow : Window
         });
         try
         {
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary || pages.Count == 0) return;
+            if (await Show(dialog) != ContentDialogResult.Primary || pages.Count == 0) return;
             var output = Path.Combine(Path.GetTempPath(), "ReAI Document Scanner", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(output);
             var pdf = Path.Combine(output, $"Scan {DateTime.Now:yyyy-MM-dd HH.mm.ss}.pdf");

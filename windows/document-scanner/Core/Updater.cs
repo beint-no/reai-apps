@@ -16,7 +16,7 @@ public sealed record UpdateFeed(string Version, Dictionary<string, UpdateAsset> 
 public sealed class Updater(string staging, Version current, string executable, HttpMessageHandler? handler = null)
 {
     public static readonly Uri Feed = new("https://beint-no.github.io/reai-apps/updates/document-scanner-windows.json");
-    private const string Downloads = "https://github.com/beint-no/reai-apps/releases/download/document-scanner-windows/";
+    private const string Downloads = "/beint-no/reai-apps/releases/download/document-scanner-windows/";
     private const string Install = "--install-update";
     private readonly HttpClient http = new(handler ?? new HttpClientHandler()) { Timeout = TimeSpan.FromMinutes(10) };
 
@@ -46,7 +46,7 @@ public sealed class Updater(string staging, Version current, string executable, 
         if (!Version.TryParse(feed.Version, out var version)) throw invalid;
         var target = Path.Combine(staging, version.ToString());
         if (version <= current || Directory.Exists(target)) return Staged != null;
-        if (!feed.Assets.TryGetValue(RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64", out var asset) || !asset.Url.StartsWith(Downloads, StringComparison.Ordinal)) throw invalid;
+        if (!feed.Assets.TryGetValue(RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64", out var asset) || !IsReleaseDownload(asset.Url)) throw invalid;
         Directory.CreateDirectory(staging);
         string archive = target + ".zip", partial = target + ".partial";
         try
@@ -69,6 +69,11 @@ public sealed class Updater(string staging, Version current, string executable, 
         finally { File.Delete(archive); }
         return true;
     }
+
+    /// <summary>Only HTTPS downloads of this app's releases in this repository. A URL that normalisation would change, for example with dot segments, is rejected.</summary>
+    private static bool IsReleaseDownload(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.Host == "github.com" && uri.IsDefaultPort && uri.UserInfo.Length == 0
+        && uri.AbsoluteUri == url && uri.AbsolutePath.StartsWith(Downloads, StringComparison.Ordinal);
 
     /// <summary>Starts the staged copy, which replaces this app's folder after this process exits. The caller must then exit.</summary>
     public static void Apply(string staged, bool relaunch)
