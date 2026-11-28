@@ -243,7 +243,7 @@ export default {
 
       const segment = pathname.startsWith('/app/') ? (pathname.slice(5).split('/')[0] ?? '') : '';
       if (RETIRED.has(segment)) return Response.redirect(new URL('/en/web-apps/', request.url), 301);
-      const handler = segment ? ROUTES[segment] : undefined;
+      const handler = Object.hasOwn(ROUTES, segment) ? ROUTES[segment] : undefined;
       if (handler) return await handler(request, env);
 
       if (pathname.startsWith('/app/')) return errorResponse('Unknown app route.', 404);
