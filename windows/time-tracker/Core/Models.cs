@@ -33,6 +33,6 @@ public static class Timing
     public static int Seconds(DateTimeOffset startedAt, DateTimeOffset now) => (int)Math.Clamp((now - startedAt).TotalSeconds, 0, 36_000);
     public static string Display(int seconds) => $"{seconds / 3600:00}:{seconds / 60 % 60:00}:{seconds % 60:00}";
     public static string StopPreview(int seconds) => seconds < 60 ? $"{60 - seconds}s until the first saved minute. Stopping now saves no time." : $"Stop now to save {seconds / 60} whole minute{(seconds / 60 == 1 ? "" : "s")}.";
-    public static string Saved(int minutes) => minutes == 0 ? "Stopped. Under one minute — no timesheet entry created." : $"Saved {minutes} minute{(minutes == 1 ? "" : "s")} to ReAI.";
+    public static string Saved(int minutes) => minutes == 0 ? "Stopped. Under one minute, so no timesheet entry was created." : $"Saved {minutes} minute{(minutes == 1 ? "" : "s")} to ReAI.";
     public const string Rules = "Stop saves to ReAI immediately, in whole minutes. Under 1 minute saves nothing. For example, 1:59 saves 1 minute.";
 }

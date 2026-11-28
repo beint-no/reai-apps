@@ -362,7 +362,7 @@ public sealed class MainWindow : Window
         {
             var service = model.Options?.Services.FirstOrDefault(service => service.CarrierCode + ":" + service.DeliveryMethod == rate.Service);
             var name = service == null ? rate.Name ?? rate.Service : service.CarrierName + " · " + (rate.Name ?? service.Name);
-            var choice = new RadioButton { GroupName = "rate", Content = $"{name} — {rate.Quote?.Display}", IsChecked = model.SelectedRate == rate.Id, IsEnabled = enabled };
+            var choice = new RadioButton { GroupName = "rate", Content = $"{name} · {rate.Quote?.Display}", IsChecked = model.SelectedRate == rate.Id, IsEnabled = enabled };
             choice.Click += async (_, _) => await model.ChooseRate(rate);
             rates.Children.Add(choice);
         }
