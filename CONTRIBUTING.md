@@ -6,10 +6,9 @@ Add apps inside this monorepo. Reuse a small existing app as a starting point an
 
 | Platform | Starting point | Keep |
 | --- | --- | --- |
-| Web (`apps.reai.no/app/*`) | [Hybel Journal](web/worker/apps/hybel/index.js) | Single-Worker route module, SSR `html\`...\`` templates, HTMX 4 swaps, Declarative Shadow DOM components (`web/worker/lib/ui.js`), `web/worker/lib/auth.js` HttpOnly BFF cookie and strict JSDoc (`// @ts-check`) |
+| Web (`apps.reai.no/app/*`) | [Clockify](web/worker/apps/clockify/) (API to ReAI timesheets) or [Duell](web/worker/apps/duell/) (API to a review voucher) | Single-Worker route module, SSR `html\`...\`` templates, HTMX 4 swaps, Declarative Shadow DOM components (`web/worker/lib/ui.js`), `web/worker/lib/auth.js` HttpOnly BFF cookie and strict JSDoc (`// @ts-check`) |
 | Mac | [Time Tracker](apple/time-tracker) | Swift package structure, SwiftUI app entry point, browser connection, Keychain and `Info.plist` |
 | Windows | [Time Tracker](windows/time-tracker) | WinUI project settings, app entry point, browser connection and Credential Locker |
-| Spreadsheet import | [Mac Import](apple/import) or [Windows Import](windows/import) | Bounded parsing, editable mapping, preview and durable import progress where relevant |
 
 Create `apple/<app>` or `windows/<app>`. Copy only source/configuration files, not `.build`, `bin`, `obj`, downloads, credentials or local app data. Remove the original app's business logic and domain-specific error messages. Keep each app independent; share runtime code only when actual duplication warrants it.
 
@@ -69,7 +68,6 @@ Build matrices discover apps from `apps.json`. Add the ID to the matching workfl
 
 - Write the app's `README.md`: purpose, permissions, install/update/remove instructions, local storage and recovery behavior. Keep the platform's current signing/unsigned-download guidance.
 - Write its `AGENTS.md`: responsibilities, build command, API boundaries and any important recovery constraints.
-- Add it to the root README's app table.
 - Add a card, or a platform download on an existing card, in [site/index.html](site/index.html). Use `{{my-app.download}}` and `{{my-app.version}}` (or the Windows ID). Add the source/instructions link and icon in `site/assets/`. The site generates download URLs from published releases; never hardcode a release version.
 - Apps are English only; do not add localization resources.
 - Windows apps that should update themselves set `"updates": true` in `apps.json` and reuse [Shipping's updater](windows/shipping/Core/Updater.cs) with their own feed name and staging folder.
