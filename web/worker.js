@@ -11,6 +11,7 @@ import { handle as app_billetto } from './worker/apps/billetto/index.js';
 import { handle as app_busy } from './worker/apps/busy/index.js';
 import { handle as app_caspeco } from './worker/apps/caspeco/index.js';
 import { handle as app_clockify } from './worker/apps/clockify/index.js';
+import { handle as app_contracting } from './worker/apps/contracting/index.js';
 import { handle as app_dintero } from './worker/apps/dintero/index.js';
 import { handle as app_driversnote } from './worker/apps/driversnote/index.js';
 import { handle as app_duell } from './worker/apps/duell/index.js';
@@ -24,12 +25,15 @@ import { handle as app_fonn } from './worker/apps/fonn/index.js';
 import { handle as app_front_systems } from './worker/apps/front-systems/index.js';
 import { handle as app_handyman } from './worker/apps/handyman/index.js';
 import { handle as app_harvest } from './worker/apps/harvest/index.js';
+import { handle as app_hiiretail } from './worker/apps/hiiretail/index.js';
 import { handle as app_holte } from './worker/apps/holte/index.js';
 import { handleHubSpot as app_hubspot } from './worker/apps/hubspot/index.js';
 import { handle as app_huma } from './worker/apps/huma/index.js';
 import { handle as app_husleie } from './worker/apps/husleie/index.js';
 import { handleHybel as app_hybel } from './worker/apps/hybel/index.js';
+import { handle as app_infosoft } from './worker/apps/infosoft/index.js';
 import { handle as app_klarna } from './worker/apps/klarna/index.js';
+import { handle as app_kustom } from './worker/apps/kustom/index.js';
 import { handle as app_kvalitetskontroll } from './worker/apps/kvalitetskontroll/index.js';
 import { handleLab as app_lab } from './worker/apps/lab/index.js';
 import { handle as app_letsreg } from './worker/apps/letsreg/index.js';
@@ -42,8 +46,12 @@ import { handle as app_muntra } from './worker/apps/muntra/index.js';
 import { handle as app_mynt } from './worker/apps/mynt/index.js';
 import { handle as app_mystore } from './worker/apps/mystore/index.js';
 import { handle as app_nets } from './worker/apps/nets/index.js';
+import { handle as app_nexudus } from './worker/apps/nexudus/index.js';
 import { handle as app_nshift } from './worker/apps/nshift/index.js';
+import { handle as app_odoo } from './worker/apps/odoo/index.js';
+import { handle as app_officernd } from './worker/apps/officernd/index.js';
 import { handle as app_ongoing_wms } from './worker/apps/ongoing-wms/index.js';
+import { handle as app_opera_cloud } from './worker/apps/opera-cloud/index.js';
 import { handle as app_ordrestyring } from './worker/apps/ordrestyring/index.js';
 import { handle as app_paddle } from './worker/apps/paddle/index.js';
 import { handle as app_paypal } from './worker/apps/paypal/index.js';
@@ -52,6 +60,7 @@ import { handlePipedrive as app_pipedrive } from './worker/apps/pipedrive/index.
 import { handle as app_planday } from './worker/apps/planday/index.js';
 import { handle as app_pleo } from './worker/apps/pleo/index.js';
 import { handle as app_prestashop } from './worker/apps/prestashop/index.js';
+import { handle as app_prodsys } from './worker/apps/prodsys/index.js';
 import { handle as app_proresult } from './worker/apps/proresult/index.js';
 import { handle as app_proteria } from './worker/apps/proteria/index.js';
 import { handle as app_provet_cloud } from './worker/apps/provet-cloud/index.js';
@@ -62,8 +71,11 @@ import { handle as app_quinyx } from './worker/apps/quinyx/index.js';
 import { handle as app_rackbeat } from './worker/apps/rackbeat/index.js';
 import { handle as app_rafisklaget } from './worker/apps/rafisklaget/index.js';
 import { handleRecMan as app_recman } from './worker/apps/recman/index.js';
+import { handle as app_restolution } from './worker/apps/restolution/index.js';
 import { handle as app_revolut } from './worker/apps/revolut/index.js';
 import { handle as app_salesforce } from './worker/apps/salesforce/index.js';
+import { handle as app_sendregning } from './worker/apps/sendregning/index.js';
+import { handle as app_servicebridge } from './worker/apps/servicebridge/index.js';
 import { handle as app_severa } from './worker/apps/severa/index.js';
 import { handle as app_sharefox } from './worker/apps/sharefox/index.js';
 import { handle as app_shopware } from './worker/apps/shopware/index.js';
@@ -78,6 +90,7 @@ import { handle as app_superoffice } from './worker/apps/superoffice/index.js';
 import { handle as app_svea } from './worker/apps/svea/index.js';
 import { handle as app_tamigo } from './worker/apps/tamigo/index.js';
 import { handle as app_teamtailor } from './worker/apps/teamtailor/index.js';
+import { handle as app_telaris } from './worker/apps/telaris/index.js';
 import { handle as app_ticketco } from './worker/apps/ticketco/index.js';
 import { handle as app_tidsbanken } from './worker/apps/tidsbanken/index.js';
 import { handle as app_timelog } from './worker/apps/timelog/index.js';
@@ -91,6 +104,7 @@ import { handle as app_walley } from './worker/apps/walley/index.js';
 import { handle as app_webcrm } from './worker/apps/webcrm/index.js';
 import { handle as app_wix } from './worker/apps/wix/index.js';
 import { handle as app_workfeed } from './worker/apps/workfeed/index.js';
+import { handle as app_younium } from './worker/apps/younium/index.js';
 import { handle as app_zettle } from './worker/apps/zettle/index.js';
 import { handleAuth } from './worker/lib/auth.js';
 import { HttpError, errorResponse, withAppHeaders } from './worker/lib/http.js';
@@ -113,6 +127,7 @@ const ROUTES = {
   'busy': app_busy,
   'caspeco': app_caspeco,
   'clockify': app_clockify,
+  'contracting': app_contracting,
   'dintero': app_dintero,
   'driversnote': app_driversnote,
   'duell': app_duell,
@@ -126,12 +141,15 @@ const ROUTES = {
   'front-systems': app_front_systems,
   'handyman': app_handyman,
   'harvest': app_harvest,
+  'hiiretail': app_hiiretail,
   'holte': app_holte,
   'hubspot': app_hubspot,
   'huma': app_huma,
   'husleie': app_husleie,
   'hybel': app_hybel,
+  'infosoft': app_infosoft,
   'klarna': app_klarna,
+  'kustom': app_kustom,
   'kvalitetskontroll': app_kvalitetskontroll,
   'lab': (request) => app_lab(request),
   'letsreg': app_letsreg,
@@ -144,8 +162,12 @@ const ROUTES = {
   'mynt': app_mynt,
   'mystore': app_mystore,
   'nets': app_nets,
+  'nexudus': app_nexudus,
   'nshift': app_nshift,
+  'odoo': app_odoo,
+  'officernd': app_officernd,
   'ongoing-wms': app_ongoing_wms,
+  'opera-cloud': app_opera_cloud,
   'ordrestyring': app_ordrestyring,
   'paddle': app_paddle,
   'paypal': app_paypal,
@@ -154,6 +176,7 @@ const ROUTES = {
   'planday': app_planday,
   'pleo': app_pleo,
   'prestashop': app_prestashop,
+  'prodsys': app_prodsys,
   'proresult': app_proresult,
   'proteria': app_proteria,
   'provet-cloud': app_provet_cloud,
@@ -164,8 +187,11 @@ const ROUTES = {
   'rackbeat': app_rackbeat,
   'rafisklaget': app_rafisklaget,
   'recman': app_recman,
+  'restolution': app_restolution,
   'revolut': app_revolut,
   'salesforce': app_salesforce,
+  'sendregning': app_sendregning,
+  'servicebridge': app_servicebridge,
   'severa': app_severa,
   'sharefox': app_sharefox,
   'shopware': app_shopware,
@@ -180,6 +206,7 @@ const ROUTES = {
   'svea': app_svea,
   'tamigo': app_tamigo,
   'teamtailor': app_teamtailor,
+  'telaris': app_telaris,
   'ticketco': app_ticketco,
   'tidsbanken': app_tidsbanken,
   'timelog': app_timelog,
@@ -193,6 +220,7 @@ const ROUTES = {
   'webcrm': app_webcrm,
   'wix': app_wix,
   'workfeed': app_workfeed,
+  'younium': app_younium,
   'zettle': app_zettle,
 };
 

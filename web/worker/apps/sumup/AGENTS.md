@@ -44,6 +44,13 @@ Customer creates an API key at me.sumup.com → Settings → For Developers → 
 
 - Each row carries `transaction_code`, so one bank deposit may cover several rows; SumUp does not document how rows aggregate into a deposit, whether `amount` is net of `fee`, or the sign of deduction amounts, so matching stays per row.
 
+## Settlement voucher (not offered)
+
+Checked 2026-11-28 against the SumUp OpenAPI (`FinancialPayout`): rows are per sale (`transaction_code`), and
+the docs do not say whether `amount` is gross or net of `fee`, the sign of deduction rows, or which rows make
+up one bank deposit. The transactions API has no payout id. Gross and fee per payout are not documented, so
+the app stays read only.
+
 ## Rules
 
 - Use only documented endpoints, auth, parameters and fields; prefer the newest API version and server-side filtering and paging.

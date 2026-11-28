@@ -11,12 +11,13 @@ import {
   matchPayouts,
   monthBounds,
 } from '../../lib/reconcile.js';
+import { handleSettlementVoucher, makeSettlement, renderSettlementCard } from '../../lib/settlement-voucher.js';
 import { appShell, reaiBadge, reaiCallout, reaiCard, reaiMetric } from '../../lib/ui.js';
 
 const CFG = {
   "brand": "PayPal Point of Sale",
   "title": "PayPal Point of Sale (Zettle) Reconcile",
-  "lead": "Compare PayPal Point of Sale payouts, formerly Zettle, against pending ReAI bank transactions for one month and export a CSV report.",
+  "lead": "Compare PayPal Point of Sale payouts, formerly Zettle, against pending ReAI bank transactions for one month, export a CSV report and optionally book each payout as a review voucher.",
   "fields": [
     {
       "key": "clientId",
@@ -32,6 +33,56 @@ const CFG = {
   ],
 };
 const PAGE = 10000;
+const FEE_TYPES = new Set(['PAYMENT_FEE', 'INVOICE_PAYMENT_FEE', 'CASHBACK']);
+
+/**
+ * Builds one settlement per payout from the liquid account's transactions in time order. A payout pays out
+ * the liquid balance minus the minimum account balance (Finance API overview), so the transactions since the
+ * previous payout, the balance before them and the balance left after the payout make it up exactly.
+ * @param {any[]} rows Liquid account transactions (all types)
+ * @param {number} openingBalance Liquid balance at the start of the period (minor units)
+ * @param {string} currency
+ * @returns {{ settlements: import('../../lib/settlement-voucher.js').Settlement[], closingBalance: number }}
+ */
+export function zettleSettlements(rows, openingBalance, currency) {
+  /** @param {any} row */
+  const uuidOf = (row) => String(row.originatingTransactionUuid ?? row.originatorTransactionUuid ?? '');
+  const failed = new Set(rows.filter((row) => row.originatorTransactionType === 'FAILED_PAYOUT').map(uuidOf).filter(Boolean));
+  const sorted = rows.map((row, i) => ({ row, i, t: Date.parse(/[zZ]|[+-][0-9]{2}:?[0-9]{2}$/.test(String(row.timestamp)) ? String(row.timestamp) : `${row.timestamp}Z`) }))
+    .sort((a, b) => a.t - b.t || b.i - a.i);
+  /** @type {import('../../lib/settlement-voucher.js').Settlement[]} */
+  const settlements = [];
+  /** @type {import('../../lib/settlement-voucher.js').SettlementPart[]} */
+  let parts = [];
+  let balance = openingBalance;
+  let before = openingBalance;
+  for (const { row } of sorted) {
+    const amount = Math.round(Number(row.amount));
+    if (!Number.isFinite(amount)) continue;
+    const type = String(row.originatorTransactionType ?? '');
+    const uuid = uuidOf(row);
+    balance += amount;
+    if (type === 'PAYOUT' && amount < 0 && !failed.has(uuid)) {
+      settlements.push(makeSettlement({
+        id: uuid || `${row.timestamp}${amount}`,
+        date: osloDay(String(row.timestamp ?? '')),
+        currency,
+        reference: uuid,
+        netMinor: -amount,
+        parts: [{ kind: 'balance', label: 'Balance at PayPal before', minor: before }, ...parts, { kind: 'balance', label: 'Balance kept at PayPal', minor: -balance }],
+      }));
+      parts = [];
+      before = balance;
+      continue;
+    }
+    if (type === 'PAYMENT' || type === 'INVOICE_PAYMENT') parts.push(amount >= 0 ? { kind: 'sales', label: type === 'PAYMENT' ? 'Card payments' : 'Invoice payments', minor: amount } : { kind: 'refunds', label: 'Refunds', minor: amount });
+    else if (FEE_TYPES.has(type)) parts.push({ kind: 'fees', label: 'PayPal POS fees', minor: amount });
+    else if (type === 'FROZEN_FUNDS') parts.push({ kind: 'chargebacks', label: 'Chargebacks (frozen funds)', minor: amount });
+    else if (type === 'PAYOUT' || type === 'FAILED_PAYOUT') parts.push({ kind: 'other', label: amount > 0 && type === 'PAYOUT' ? 'Transfer from PayPal Wallet' : 'Failed payout', minor: amount });
+    else parts.push({ kind: 'other', label: type || 'Other', minor: amount });
+  }
+  return { settlements, closingBalance: balance };
+}
 
 /** @param {string} day YYYY-MM-DD @returns {string} UTC instant of 00:00 Europe/Oslo as YYYY-MM-DDThh:mm:ss. */
 function osloMidnightUtc(day) {
@@ -59,7 +110,7 @@ function osloDay(ts) {
  * @param {string} start First day of the month (YYYY-MM-DD, Oslo)
  * @param {string} end First day of the next month (YYYY-MM-DD, Oslo)
  * @param {import('../../lib/api-http.js').FetchLike} [fetchImpl]
- * @returns {Promise<{ payouts: import('../../lib/reconcile.js').PayoutItem[], failed: number }>}
+ * @returns {Promise<{ payouts: import('../../lib/reconcile.js').PayoutItem[], failed: number, settlements: import('../../lib/settlement-voucher.js').Settlement[], balanced: boolean }>}
  */
 export async function fetchZettlePayouts(fields, start, end, fetchImpl = fetch) {
   const form = new URLSearchParams({
@@ -86,15 +137,19 @@ export async function fetchZettlePayouts(fields, start, end, fetchImpl = fetch) 
     const url = new URL('https://finance.izettle.com/v2/accounts/liquid/transactions');
     url.searchParams.set('start', osloMidnightUtc(start));
     url.searchParams.set('end', osloMidnightUtc(end));
-    url.searchParams.append('includeTransactionType', 'PAYOUT');
-    url.searchParams.append('includeTransactionType', 'FAILED_PAYOUT');
     url.searchParams.set('limit', String(PAGE));
     url.searchParams.set('offset', String(offset));
     return json(url.toString(), { headers });
   };
-  // The balance gives the account currency; it runs in parallel with the first transactions page.
-  const [balRes, first] = await Promise.all([json('https://finance.izettle.com/v2/accounts/liquid/balance', { headers }), page(0)]);
+  // Balances at the period bounds ("any transaction after that point will be ignored") give the currency and
+  // check that the transactions are complete; they run in parallel with the first transactions page.
+  /** @param {string} day */
+  const balanceAt = (day) => json(`https://finance.izettle.com/v2/accounts/liquid/balance?at=${encodeURIComponent(`${osloMidnightUtc(day)}Z`)}`, { headers });
+  const [balRes, endRes, first] = await Promise.all([balanceAt(start), balanceAt(end), page(0)]);
   if (!balRes.ok) throw fail(balRes.status);
+  if (!endRes.ok) throw fail(endRes.status);
+  /** @param {any} d */
+  const bal = (d) => Math.round(Number(d?.data?.totalBalance ?? d?.totalBalance ?? NaN));
   const currency = String(balRes.data?.currencyId ?? balRes.data?.data?.currencyId ?? '').toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) throw new HttpError(400, `${CFG.brand} did not return the account currency.`);
 
@@ -128,11 +183,18 @@ export async function fetchZettlePayouts(fields, start, end, fetchImpl = fetch) 
       detail: 'Liquid account payout',
     });
   }
-  return { payouts, failed: rows.filter((row) => row.originatorTransactionType === 'FAILED_PAYOUT').length };
+  const opening = bal(balRes.data);
+  const { settlements, closingBalance } = Number.isFinite(opening) ? zettleSettlements(rows, opening, currency) : { settlements: [], closingBalance: NaN };
+  return {
+    payouts,
+    failed: rows.filter((row) => row.originatorTransactionType === 'FAILED_PAYOUT').length,
+    settlements: settlements.filter((x) => x.date >= start && x.date < end),
+    balanced: Number.isFinite(closingBalance) && closingBalance === bal(endRes.data),
+  };
 }
 
 /**
- * @returns {{ payouts: import('../../lib/reconcile.js').PayoutItem[], bankTx: import('../../lib/reconcile.js').BankTx[], month: string, currency: string }}
+ * @returns {{ payouts: import('../../lib/reconcile.js').PayoutItem[], bankTx: import('../../lib/reconcile.js').BankTx[], month: string, currency: string, settlements: import('../../lib/settlement-voucher.js').Settlement[] }}
  */
 function sampleData() {
   const month = '2026-10';
@@ -148,11 +210,17 @@ function sampleData() {
     { id: 9001, amount: 14820.0, currencyCode: 'NOK', transactionDate: '2026-10-07', description: `Utbetaling ${prefix}-2610-001`, paymentReference: `${prefix}-2610-001` },
     { id: 9002, amount: 9645.0, currencyCode: 'NOK', transactionDate: '2026-10-16', description: `${prefix} oppgjør`, paymentReference: null },
   ];
-  return { payouts, bankTx, month, currency: 'NOK' };
+  const { settlements } = zettleSettlements([
+    { timestamp: '2026-10-05T10:00:00+00:00', amount: '1510000', originatorTransactionType: 'PAYMENT', originatingTransactionUuid: 's1' },
+    { timestamp: '2026-10-05T10:00:00+00:00', amount: '-27935', originatorTransactionType: 'PAYMENT_FEE', originatingTransactionUuid: 's1' },
+    { timestamp: '2026-10-05T12:00:00+00:00', amount: '-65', originatorTransactionType: 'PAYMENT_FEE', originatingTransactionUuid: 's2' },
+    { timestamp: '2026-10-06T03:00:00+00:00', amount: '-1482000', originatorTransactionType: 'PAYOUT', originatingTransactionUuid: `${prefix}-2610-001` },
+  ], 0, 'NOK');
+  return { payouts, bankTx, month, currency: 'NOK', settlements };
 }
 
 /**
- * @param {{ rows: import('../../lib/reconcile.js').ReconcileRow[], month: string, currency: string, excluded: number, failed: number, bankCount: number, isSample?: boolean }} state
+ * @param {{ rows: import('../../lib/reconcile.js').ReconcileRow[], month: string, currency: string, excluded: number, failed: number, bankCount: number, isSample?: boolean, settlements: import('../../lib/settlement-voucher.js').Settlement[], bankId: number, balanced: boolean }} state
  */
 function renderReviewResults(state) {
   const { rows, month, currency, excluded, failed, bankCount, isSample } = state;
@@ -162,7 +230,7 @@ function renderReviewResults(state) {
     ['provider', 'reference', 'payout_date', 'amount', 'currency', 'match_status', 'reai_bank_transaction_id', 'detail'],
     ...rows.map((r) => [CFG.brand, r.payout.reference, r.payout.date, (r.payout.amountMinor / 100).toFixed(2), r.payout.currency, r.status, r.match ? String(r.match.id) : '', r.payout.detail]),
   ];
-  return reaiCard({
+  return html`${reaiCard({
     eyebrow: 'RECONCILIATION PREVIEW',
     title: `${CFG.brand} · ${month}`,
     badge: isSample
@@ -197,7 +265,18 @@ function renderReviewResults(state) {
           </form>
         `}
     `,
-  });
+  })}
+  ${renderSettlementCard({
+    basePath: '/app/zettle',
+    brand: CFG.brand,
+    settlements: state.settlements,
+    bankId: state.bankId,
+    currency,
+    foreignProvider: true,
+    note: 'Each payout is built from the liquid account transactions since the previous payout. Payouts to the PayPal Wallet do not reach the bank; leave them unticked.',
+    ...(isSample ? { isSample: true } : {}),
+    ...(state.balanced ? {} : { blockedReason: `The ${CFG.brand} transactions do not add up to the account balance at the end of the month, so no payout can be booked. Try again later or check the account in PayPal.` }),
+  })}`;
 }
 
 /**
@@ -252,7 +331,11 @@ export async function handle(request, env) {
 
   if (pathname === `${basePath}/sample`) {
     const s = sampleData();
-    return htmlResponse(renderReviewResults({ rows: matchPayouts(s.payouts, s.bankTx), month: s.month, currency: s.currency, excluded: 0, failed: 0, bankCount: s.bankTx.length, isSample: true }));
+    return htmlResponse(renderReviewResults({ rows: matchPayouts(s.payouts, s.bankTx), month: s.month, currency: s.currency, excluded: 0, failed: 0, bankCount: s.bankTx.length, isSample: true, settlements: s.settlements, bankId: 0, balanced: true }));
+  }
+
+  if (pathname === `${basePath}/settlement-voucher`) {
+    return handleSettlementVoucher(request, env, { brand: CFG.brand, foreignProvider: true });
   }
 
   if (pathname === `${basePath}/export`) {
@@ -278,13 +361,13 @@ export async function handle(request, env) {
         if (!val) throw new HttpError(400, `Enter ${f.label}.`);
         fields[f.key] = val;
       }
-      const [{ payouts: fetched, failed }, bankTx] = await Promise.all([
+      const [{ payouts: fetched, failed, settlements, balanced }, bankTx] = await Promise.all([
         fetchZettlePayouts(fields, bounds.start, bounds.end),
         bankId > 0 ? loadPendingBankTransactions(env, session, bankId, bounds.month) : Promise.resolve([]),
       ]);
       const matching = fetched.filter((p) => p.currency === company.currencyCode).sort((a, b) => b.date.localeCompare(a.date));
       const rows = matchPayouts(matching, bankTx);
-      return htmlResponse(renderReviewResults({ rows, month: bounds.month, currency: company.currencyCode, excluded: fetched.length - matching.length, failed, bankCount: bankTx.length }));
+      return htmlResponse(renderReviewResults({ rows, month: bounds.month, currency: company.currencyCode, excluded: fetched.length - matching.length, failed, bankCount: bankTx.length, settlements, bankId, balanced }));
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Review failed.';
       return htmlResponse(reaiCallout({ tone: 'danger', title: `Could not review ${CFG.brand}`, body: msg }));

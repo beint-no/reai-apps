@@ -6,21 +6,24 @@ import { HttpError, errorResponse, requireSameOrigin } from '../../lib/http.js';
 import { reaiAll, reaiOrigin, reaiRequest } from '../../lib/reai.js';
 import { formatMinor } from '../../lib/reconcile.js';
 import { appShell, reaiBadge, reaiCallout, reaiCard, reaiMetric } from '../../lib/ui.js';
+import { pairVoucherRows } from '../../lib/voucher-rows.js';
 
 /**
  * @typedef {{ sku: string, title: string, priceExVat: number }} StoreProduct
  * @typedef {{ name: string, quantity: number, unitPriceExVat: number, ratePct: number }} StoreLine
- * @typedef {{ id: string, date: string, status: string, credited: boolean, customerName: string, customerEmail: string, currency: string, lines: StoreLine[], netMinor: number, vatMinor: number, totalMinor: number | null }} StoreOrder
+ * @typedef {{ id: string, date: string, status: string, credited: boolean, customerName: string, customerEmail: string, currency: string, paymentMethod: string, paymentModule: string, lines: StoreLine[], netMinor: number, vatMinor: number, totalMinor: number | null }} StoreOrder
+ * @typedef {{ account: string, vatCode: string, vatRate: number, description: string, signedMinor: number }} DayLine
+ * @typedef {{ date: string, orderIds: string[], lines: DayLine[], problem: string | null }} DayVoucher
  * @typedef {{ id: number, variants?: Array<{ sku?: string | null }> }} ReAIProduct
  * @typedef {{ id: number, name: string | null, email?: string | null, invoiceEmail?: string | null }} ReAICustomer
- * @typedef {{ code: string, rate: number, vatType: string, reverseCharge: boolean }} ReAIVatCode
+ * @typedef {{ code: string, rate: number, vatType: string, reverseCharge: boolean, amountBasis?: string }} ReAIVatCode
  */
 
 const SLUG = 'mystore';
 const BRAND = 'Mystore';
 const BASE_PATH = '/app/mystore';
 const TITLE = 'Mystore Product and Order Sync';
-const LEAD = 'Create missing Mystore products in ReAI by SKU and stage Mystore orders from a chosen date as ReAI orders with one line per product and the VAT rate from Mystore.';
+const LEAD = 'Create missing Mystore products in ReAI by SKU, stage invoice-paid Mystore orders as ReAI orders, and book orders paid at checkout as one review voucher per day.';
 const API = 'https://api.mystore.no/shops';
 const USER_AGENT = 'ReAI Apps (apps.reai.no)';
 /** Order status names (shop configurable; defaults Kansellert and Returnert) that are never staged. */
@@ -29,6 +32,16 @@ const CANCELLED_STATUS = /kansell|cancel|annull|return|refus/i;
 const PAGE_SIZE = 50;
 const MAX_PRODUCT_PAGES = 8;
 const MAX_ORDER_PAGES = 6;
+/** Default payment methods (name or module, case-insensitive) staged as ReAI orders to invoice. */
+const DEFAULT_INVOICE_METHODS = 'faktura, invoice';
+/** Gross sales by Norwegian VAT rate: vat_inclusive ReAI output VAT code and revenue account (NS 4102), as in the POS apps. */
+const VAT_MAP = /** @type {Record<number, { code: string, account: string, label: string }>} */ ({
+  25: { code: '3', account: '3000', label: 'sales 25% VAT' },
+  15: { code: '31', account: '3010', label: 'sales 15% VAT' },
+  12: { code: '33', account: '3020', label: 'sales 12% VAT' },
+  0: { code: '5', account: '3100', label: 'sales 0% VAT' },
+});
+const ROUNDING_ACCOUNT = '7790';
 
 /**
  * Last page number from a JSON:API `links.last` URL, or 0 when absent.
@@ -79,6 +92,7 @@ function minor(v) {
  * Accept application/vnd.api+json, a User-Agent naming the integration, JSON:API pagination page[number] and
  * page[size] (max 50). Order product final_price is the net unit price and tax_rate its VAT rate; order totals of
  * type "line" (shipping, fees, discounts) carry value_without_tax and tax_rate; ot_total holds the order total incl. VAT.
+ * Order attributes payment_method (display name, e.g. "Postoppkrav") and payment_module (e.g. "cod") name the payment.
  * @param {Record<string, string>} creds
  * @param {import('../../lib/api-http.js').FetchLike} [fetchImpl]
  * @returns {Promise<{ products: StoreProduct[], orders: StoreOrder[], storeLabel: string }>}
@@ -157,6 +171,8 @@ export async function fetchApi(creds, fetchImpl = fetch) {
       customerName: String(a.customer_address_company || a.customer_address_name || a.billing_address_name || 'Webshop customer').trim(),
       customerEmail: String(a.customer_address_email || a.billing_address_email || '').trim().toLowerCase(),
       currency: String(a.currency ?? 'NOK').toUpperCase(),
+      paymentMethod: String(a.payment_method ?? '').trim(),
+      paymentModule: String(a.payment_module ?? '').trim(),
       lines,
       netMinor,
       vatMinor,
@@ -177,7 +193,92 @@ function orderProblem(o) {
   return null;
 }
 
-/** @param {{ products: Array<{ p: StoreProduct, exists: boolean }>, orders: Array<{ o: StoreOrder, customerId: number | null }>, storeLabel: string, isSample?: boolean }} state */
+/** @param {StoreOrder} o */
+function excludedFromSales(o) {
+  return o.credited || CANCELLED_STATUS.test(o.status ?? '');
+}
+
+/**
+ * True when the order is paid by a method that is invoiced from ReAI. Blank methods (manual orders) count as invoice.
+ * @param {StoreOrder} o
+ * @param {string[]} invoiceMethods lower-case fragments; empty means every order is invoiced
+ */
+export function isInvoiceOrder(o, invoiceMethods) {
+  const method = `${o.paymentMethod ?? ''} ${o.paymentModule ?? ''}`.trim().toLowerCase();
+  return invoiceMethods.length === 0 || !method || invoiceMethods.some((m) => method.includes(m));
+}
+
+/** @param {string} raw */
+function parseMethods(raw) {
+  return raw.split(',').map((m) => m.trim().toLowerCase()).filter(Boolean).slice(0, 20);
+}
+
+/** Today in Europe/Oslo as YYYY-MM-DD. */
+function osloToday() {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Oslo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+/**
+ * Builds one balanced review voucher per completed day from orders paid at checkout: debit the clearing account per
+ * payment method with the Mystore order total, credit sales per VAT rate incl. VAT, and the øre difference to rounding.
+ * Credited and cancelled orders are left out; any other order problem blocks that day.
+ * @param {StoreOrder[]} paidOrders
+ * @param {string} clearingAccount
+ * @param {string} today Oslo date; this day and later are not offered (still open)
+ * @returns {DayVoucher[]}
+ */
+export function buildDayVouchers(paidOrders, clearingAccount, today) {
+  /** @type {Map<string, StoreOrder[]>} */ const byDate = new Map();
+  for (const o of paidOrders) {
+    if (excludedFromSales(o) || o.date >= today) continue;
+    byDate.set(o.date, [...(byDate.get(o.date) ?? []), o]);
+  }
+  return [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, orders]) => {
+    /** @type {Map<string, DayLine>} */ const byKey = new Map();
+    /** @param {string} account @param {string} vatCode @param {number} vatRate @param {string} description @param {number} signedMinor */
+    const add = (account, vatCode, vatRate, description, signedMinor) => {
+      const key = `${account}|${vatCode}|${description}`;
+      const line = byKey.get(key);
+      if (line) line.signedMinor += signedMinor;
+      else byKey.set(key, { account, vatCode, vatRate, description, signedMinor });
+    };
+    /** @type {string | null} */ let problem = null;
+    for (const o of orders) {
+      const p = orderProblem(o);
+      if (p) { problem = `Order ${o.id}: ${p}`; break; }
+      add(clearingAccount, '0', 0, `${BRAND} ${o.paymentMethod || o.paymentModule}`, /** @type {number} */ (o.totalMinor));
+      for (const l of o.lines) {
+        const vat = VAT_MAP[l.ratePct];
+        if (!vat) { problem = `Order ${o.id} has ${l.ratePct}% VAT. Only 25, 15, 12 and 0% are supported.`; break; }
+        const net = Math.round(l.quantity * l.unitPriceExVat * 100);
+        add(vat.account, vat.code, l.ratePct, `${BRAND} ${vat.label}`, -(net + Math.round(l.quantity * l.unitPriceExVat * l.ratePct)));
+      }
+      if (problem) break;
+    }
+    const diff = [...byKey.values()].reduce((s, l) => s + l.signedMinor, 0);
+    if (!problem && diff !== 0) add(ROUNDING_ACCOUNT, '0', 0, `${BRAND} rounding`, -diff);
+    const lines = [...byKey.values()].filter((l) => l.signedMinor !== 0);
+    if (!problem && lines.length === 0) problem = 'Nothing to book.';
+    return { date, orderIds: orders.map((o) => o.id), lines: problem ? [] : lines, problem };
+  });
+}
+
+/**
+ * Checks that each VAT code used exists in ReAI as a gross (vat_inclusive) output code with the expected rate.
+ * @param {ReAIVatCode[]} codes
+ * @param {DayLine[]} lines
+ */
+function assertGrossVatCodes(codes, lines) {
+  for (const l of lines) {
+    if (l.vatCode === '0') continue;
+    const c = codes.find((x) => String(x.code) === l.vatCode);
+    if (!c || Math.round(c.rate) !== l.vatRate || c.reverseCharge || (l.vatRate > 0 && c.amountBasis !== 'vat_inclusive')) {
+      throw new HttpError(400, `ReAI VAT code ${l.vatCode} (${l.vatRate}%) is not available as a gross output VAT code for this company.`);
+    }
+  }
+}
+
+/** @param {{ products: Array<{ p: StoreProduct, exists: boolean }>, orders: Array<{ o: StoreOrder, customerId: number | null, invoice: boolean }>, days: DayVoucher[], storeLabel: string, isSample?: boolean }} state */
 function renderStoreSync(state) {
   const newProds = state.products.filter((x) => !x.exists).length;
   return html`
@@ -208,13 +309,16 @@ function renderStoreSync(state) {
       eyebrow: `${BRAND.toUpperCase()} ORDERS → REAI ORDERS`,
       title: 'Orders',
       body: html`<div class="table-wrap"><table class="data-table">
-        <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th class="num">Net</th><th class="num">VAT</th><th>Action</th></tr></thead>
-        <tbody>${state.orders.map(({ o, customerId }, idx) => {
+        <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Payment</th><th class="num">Net</th><th class="num">VAT</th><th>Action</th></tr></thead>
+        <tbody>${state.orders.map(({ o, customerId, invoice }, idx) => {
           const problem = orderProblem(o);
           return html`<tr id="ec-o-${idx}">
             <td class="mono">${o.id}</td><td class="mono">${o.date}</td><td><strong>${o.customerName}</strong>${o.customerEmail ? html`<br><span class="muted-note">${o.customerEmail}</span>` : ''}</td>
+            <td>${o.paymentMethod || o.paymentModule || '—'}</td>
             <td class="num">${formatMinor(o.netMinor)}</td><td class="num">${formatMinor(o.vatMinor)}</td>
-            <td>${state.isSample
+            <td>${!invoice
+              ? html`<span class="muted-note">${excludedFromSales(o) ? problem : 'Paid at checkout, in the daily voucher'}</span>`
+              : state.isSample
               ? html`<span class="muted-note">Demo only</span>`
               : problem
                 ? html`<span class="muted-note">${problem}</span>`
@@ -227,7 +331,30 @@ function renderStoreSync(state) {
           </tr>`;
         })}</tbody>
       </table></div>
-      <p class="muted-note">Each order becomes a ReAI order with one line per product, shipping or fee, priced excluding VAT with the ReAI output VAT code for the Mystore VAT rate. Orders are only offered when the lines add up to the Mystore order total.</p>`,
+      <p class="muted-note">Orders paid by an invoice payment method become ReAI orders with one line per product, shipping or fee, priced excluding VAT with the ReAI output VAT code for the Mystore VAT rate. Orders are only offered when the lines add up to the Mystore order total.</p>`,
+    })}
+    ${reaiCard({
+      eyebrow: `${BRAND.toUpperCase()} PAID ORDERS → REAI REVIEW VOUCHERS`,
+      title: 'Daily sales vouchers',
+      body: state.days.length === 0
+        ? html`<p class="muted-note">No completed days with orders paid at checkout in this scan. Today is offered tomorrow.</p>`
+        : html`<div class="table-wrap"><table class="data-table">
+          <thead><tr><th>Date</th><th class="num">Orders</th><th>Postings</th><th>Action</th></tr></thead>
+          <tbody>${state.days.map((d, idx) => html`<tr>
+            <td class="mono">${d.date}</td><td class="num">${d.orderIds.length}</td>
+            <td>${d.problem ? reaiBadge({ text: d.problem, tone: 'warn' }) : html`${d.lines.map((l) => html`<div><span class="mono">${l.account}${l.vatCode !== '0' ? ` / VAT ${l.vatCode}` : ''}</span> ${l.description}: ${l.signedMinor > 0 ? 'debit' : 'credit'} ${formatMinor(Math.abs(l.signedMinor))}</div>`)}`}</td>
+            <td>${d.problem
+              ? html`<span class="muted-note">Fix the order in Mystore and scan again</span>`
+              : state.isSample
+                ? html`<span class="muted-note">Demo only</span>`
+                : html`<form class="stack-sm" hx-post="${BASE_PATH}/book-day" hx-target="#ec-d-${idx}" hx-swap="innerHTML">
+                    <input type="hidden" name="dayJson" value="${JSON.stringify(d)}">
+                    <label class="check-row"><input type="checkbox" name="confirm" required> Checked against Mystore</label>
+                    <button type="submit" class="button primary">Create review voucher</button>
+                  </form><div id="ec-d-${idx}"></div>`}</td>
+          </tr>`)}</tbody>
+        </table></div>
+        <p class="muted-note">One voucher per day: the clearing account is debited per payment method with the order totals, sales are credited per VAT rate including VAT (ReAI separates the VAT), and øre differences go to ${ROUNDING_ACCOUNT}. Credited and cancelled orders are left out. Reconcile the clearing account against the payouts from the payment provider.</p>`,
     })}
   `;
 }
@@ -245,6 +372,23 @@ function invoiceVatCode(codes, ratePct) {
 }
 
 /** @type {StoreOrder} */
+const SAMPLE_PAID_ORDER = {
+  id: '5002',
+  date: '2026-10-20',
+  status: 'Sendt',
+  credited: false,
+  customerName: 'Kari Nordmann',
+  customerEmail: 'post+mystore-kort@aiak.no',
+  currency: 'NOK',
+  paymentMethod: 'Klarna',
+  paymentModule: 'klarna',
+  lines: [{ name: 'Fjord Insulated Bottle (SKU-102)', quantity: 2, unitPriceExVat: 399.2, ratePct: 25 }],
+  netMinor: 79840,
+  vatMinor: 19960,
+  totalMinor: 99800,
+};
+
+/** @type {StoreOrder} */
 const SAMPLE_ORDER = {
   id: '5001',
   date: '2026-10-20',
@@ -253,6 +397,8 @@ const SAMPLE_ORDER = {
   customerName: 'Nordic Retail AS',
   customerEmail: 'post+mystore@aiak.no',
   currency: 'NOK',
+  paymentMethod: 'Faktura',
+  paymentModule: 'invoice',
   lines: [
     { name: 'Nordic Wool Sweater (SKU-101)', quantity: 1, unitPriceExVat: 959.2, ratePct: 25 },
     { name: 'Posten Brevpost', quantity: 1, unitPriceExVat: 79.2, ratePct: 25 },
@@ -289,7 +435,10 @@ export async function handle(request, env) {
                 <div class="field"><label for="ec-shopName">Store name</label><input id="ec-shopName" name="shopName" type="text" required placeholder="minbutikk"></div>
                 <div class="field"><label for="ec-apiToken">Personal access token</label><input id="ec-apiToken" name="apiToken" type="password" autocomplete="off" required placeholder="Token"></div>
                 <div class="field"><label for="ec-from">Orders from</label><input id="ec-from" name="fromDate" type="date" value="${new Date().toISOString().slice(0, 7)}-01" required></div>
+                <div class="field"><label for="ec-invoiceMethods">Payment methods to invoice from ReAI</label><input id="ec-invoiceMethods" name="invoiceMethods" type="text" value="${DEFAULT_INVOICE_METHODS}" placeholder="Empty: invoice every order"></div>
+                <div class="field"><label for="ec-clearing">Clearing account for paid orders</label><input id="ec-clearing" name="clearingAccount" type="text" pattern="[0-9]{4}" value="1580" required></div>
               </div>
+              <p class="muted-note">Orders whose payment method name or module contains one of these words, or that have no payment method, are staged as ReAI orders. Other orders count as paid at checkout and are booked as one review voucher per day.</p>
               <div class="inline-row">
                 <button type="submit" class="button primary">Scan ${BRAND}</button>
                 <button type="button" class="button secondary" hx-post="${BASE_PATH}/sample" hx-target="#ec-output" hx-swap="innerHTML">Load sample store</button>
@@ -315,7 +464,8 @@ export async function handle(request, env) {
         { p: { sku: 'SKU-101', title: 'Nordic Wool Sweater', priceExVat: 959.2 }, exists: true },
         { p: { sku: 'SKU-102', title: 'Fjord Insulated Bottle', priceExVat: 399.2 }, exists: false },
       ],
-      orders: [{ o: SAMPLE_ORDER, customerId: 1 }],
+      orders: [{ o: SAMPLE_ORDER, customerId: 1, invoice: true }, { o: SAMPLE_PAID_ORDER, customerId: null, invoice: false }],
+      days: buildDayVouchers([SAMPLE_PAID_ORDER], '1580', '2026-10-21'),
     }));
   }
 
@@ -336,14 +486,49 @@ export async function handle(request, env) {
         for (const v of p.variants ?? []) if (v.sku) skus.add(v.sku.trim().toLowerCase());
       }
       const custs = /** @type {ReAICustomer[]} */ (cRaw);
+      const clearing = String(form.get('clearingAccount') ?? '1580').trim();
+      if (!/^[0-9]{4}$/.test(clearing)) throw new HttpError(400, 'Enter a four digit clearing account.');
+      const methods = parseMethods(String(form.get('invoiceMethods') ?? ''));
+      const orders = store.orders.map((o) => ({
+        o,
+        invoice: isInvoiceOrder(o, methods),
+        customerId: custs.find((c) => (o.customerEmail && [c.email, c.invoiceEmail].some((e) => (e ?? '').trim().toLowerCase() === o.customerEmail)) || (c.name ?? '').trim().toLowerCase() === o.customerName.toLowerCase())?.id ?? null,
+      }));
       return htmlResponse(renderStoreSync({
         storeLabel: store.storeLabel,
         products: store.products.map((p) => ({ p, exists: skus.has(p.sku.toLowerCase()) })),
-        orders: store.orders.map((o) => ({
-          o,
-          customerId: custs.find((c) => (o.customerEmail && [c.email, c.invoiceEmail].some((e) => (e ?? '').trim().toLowerCase() === o.customerEmail)) || (c.name ?? '').trim().toLowerCase() === o.customerName.toLowerCase())?.id ?? null,
-        })),
+        orders,
+        days: buildDayVouchers(orders.filter((x) => !x.invoice).map((x) => x.o), clearing, osloToday()),
       }));
+    }
+
+    if (pathname === `${BASE_PATH}/book-day`) {
+      if (form.get('confirm') !== 'on') throw new HttpError(400, 'Confirm that you checked the day against Mystore first.');
+      const d = /** @type {DayVoucher} */ (JSON.parse(String(form.get('dayJson') ?? '{}')));
+      if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(d.date)) || d.date >= osloToday() || !Array.isArray(d.lines) || d.lines.length === 0 || !Array.isArray(d.orderIds)) throw new HttpError(400, 'Scan the store again.');
+      if (!d.lines.every((l) => /^[0-9]{4}$/.test(String(l.account)) && /^[0-9]{1,2}$/.test(String(l.vatCode)) && Number.isInteger(l.signedMinor) && typeof l.description === 'string')) throw new HttpError(400, 'Invalid voucher line.');
+      if (d.lines.reduce((s, l) => s + l.signedMinor, 0) !== 0) throw new HttpError(400, 'Voucher must balance to 0.00.');
+      const marker = `${BRAND} sales ${d.date}`;
+      const [codes, existing] = await Promise.all([
+        /** @type {Promise<ReAIVatCode[]>} */ (reaiRequest(env, '/api/vat-codes', auth)),
+        /** @type {Promise<Array<{ id: number, number: string, description?: string | null }>>} */ (reaiAll(env, '/api/vouchers', { ...auth, query: { startDate: d.date, endDate: d.date, includeReversed: 'true' } })),
+      ]);
+      assertGrossVatCodes(codes, d.lines);
+      const dup = existing.find((x) => typeof x.description === 'string' && x.description.startsWith(marker));
+      if (dup) return htmlResponse(reaiCallout({ tone: 'warn', title: `Already booked (${dup.number})`, body: html`<a href="${reaiOrigin(env)}/voucher/${dup.id}?tenantId=${session.tenantId}" target="_blank" rel="noopener">Open voucher ${dup.number} ↗</a>` }));
+      const ids = d.orderIds.map(String);
+      const created = /** @type {{ id: number, number: string, webUrl?: string }} */ (await reaiRequest(env, '/api/manual-vouchers', {
+        ...auth,
+        method: 'POST',
+        body: {
+          date: d.date,
+          description: `${marker} (${ids.length} orders paid at checkout: ${ids.join(', ')})`.slice(0, 250),
+          reviewReason: `${BRAND} orders paid at checkout imported via apps.reai.no. Check against the Mystore order list and the payment provider payout.`,
+          postings: pairVoucherRows(d.lines.map((l) => ({ accountNumber: l.account, postingDate: d.date, currencyCode: 'NOK', amount: Number((l.signedMinor / 100).toFixed(2)), vatCode: l.vatCode, description: l.description }))),
+        },
+      }));
+      const href = created.webUrl ?? `${reaiOrigin(env)}/voucher/${created.id}?tenantId=${session.tenantId}`;
+      return htmlResponse(reaiCallout({ tone: 'success', title: `Created review voucher ${created.number}`, body: html`<a href="${href}" target="_blank" rel="noopener">Open voucher ${created.number} ↗</a>` }));
     }
 
     if (pathname === `${BASE_PATH}/sync-product`) {

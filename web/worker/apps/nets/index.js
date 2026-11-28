@@ -11,12 +11,13 @@ import {
   matchPayouts,
   monthBounds,
 } from '../../lib/reconcile.js';
+import { handleSettlementVoucher, makeSettlement, renderSettlementCard } from '../../lib/settlement-voucher.js';
 import { appShell, reaiBadge, reaiCallout, reaiCard, reaiMetric } from '../../lib/ui.js';
 
 const CFG = {
   brand: 'Nexi Checkout',
   title: 'Nexi Checkout Payout Reconcile',
-  lead: 'Compare Nexi Checkout (formerly Nets Easy) payouts for one month against pending ReAI bank transactions and export an audit CSV.',
+  lead: 'Compare Nexi Checkout (formerly Nets Easy) payouts for one month against pending ReAI bank transactions, export an audit CSV and optionally book each payout as a review voucher.',
   fields: [
     { key: 'secretKey', label: 'Nexi Checkout secret key', secret: true, optional: false, placeholder: 'live-secret-key-\u2026' },
     { key: 'merchantNumber', label: 'Merchant number (partner keys only)', secret: false, optional: true, placeholder: 'Leave empty' },
@@ -42,6 +43,32 @@ async function providerJson(url, init, fetchImpl) {
 }
 
 /**
+ * Settlement voucher parts for one payout from the documented summary fields (minor units, positive
+ * magnitudes): chargedAmount, refundedAmount, fees and depositedAmount. The Reporting API states the fee
+ * tax is always 0. Chargebacks and adjustments are not in the summary, so such payouts do not add up and
+ * cannot be booked.
+ * @param {any} row
+ * @returns {import('../../lib/settlement-voucher.js').Settlement}
+ */
+export function netsSettlement(row) {
+  const n = (/** @type {unknown} */ v) => Math.round(Number(v ?? 0)) || 0;
+  const date = String(row.date ?? '').slice(0, 10);
+  return makeSettlement({
+    id: String(row.id ?? `${date}-${row.amount}`),
+    date,
+    currency: String(row.currency ?? 'NOK'),
+    reference: String(row.reference ?? row.id ?? ''),
+    netMinor: n(row.amount),
+    parts: [
+      { kind: 'sales', label: 'Charged', minor: n(row.chargedAmount) },
+      { kind: 'refunds', label: 'Refunded', minor: -n(row.refundedAmount) },
+      { kind: 'fees', label: 'Nexi fees', minor: -n(row.fees) },
+      { kind: 'balance', label: 'Deposited by merchant', minor: n(row.depositedAmount) },
+    ],
+  });
+}
+
+/**
  * Fetches Nexi Checkout payouts for the date window from the Reporting API.
  * Docs: https://developer.nexigroup.com/nexi-checkout/en-EU/api/reporting-v1/ (GET /report/v1/payouts with the
  * secret key as the plain Authorization header, fromDate/toDate as full dates, zero-based pageNumber, pageSize,
@@ -52,7 +79,7 @@ async function providerJson(url, init, fetchImpl) {
  * @param {string} end Day after the window (exclusive).
  * @param {import('../../lib/api-http.js').FetchLike} [fetchImpl]
  * @param {string} [currency] ISO 4217 code; sent as the documented `currency` filter when set.
- * @returns {Promise<import('../../lib/reconcile.js').PayoutItem[]>}
+ * @returns {Promise<{ payouts: import('../../lib/reconcile.js').PayoutItem[], settlements: import('../../lib/settlement-voucher.js').Settlement[] }>}
  */
 export async function fetchApi(fields, start, end, fetchImpl = fetch, currency = '') {
   const secretKey = (fields.secretKey ?? '').trim();
@@ -63,6 +90,8 @@ export async function fetchApi(fields, start, end, fetchImpl = fetch, currency =
   if (merchant && !/^[0-9]+$/.test(merchant)) throw new HttpError(400, 'The merchant number must be digits only.');
   /** @type {import('../../lib/reconcile.js').PayoutItem[]} */
   const payouts = [];
+  /** @type {import('../../lib/settlement-voucher.js').Settlement[]} */
+  const settlements = [];
   const pageSize = 100;
   for (let page = 0; page < 20; page++) {
     const url = new URL(`${host}/report/v1/payouts`);
@@ -85,6 +114,7 @@ export async function fetchApi(fields, start, end, fetchImpl = fetch, currency =
       const amount = Number(row.amount ?? 0);
       const date = String(row.date ?? '').slice(0, 10);
       if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date) || !Number.isFinite(amount) || amount === 0) continue;
+      settlements.push(netsSettlement(row));
       const fees = Number(row.fees ?? 0);
       const feeTax = Number(row.feeTaxAmount ?? 0);
       payouts.push({
@@ -98,13 +128,13 @@ export async function fetchApi(fields, start, end, fetchImpl = fetch, currency =
       });
     }
     const total = Number(r.data?.numberOfPayouts ?? 0);
-    if (rows.length < pageSize || (total > 0 && (page + 1) * pageSize >= total)) return payouts;
+    if (rows.length < pageSize || (total > 0 && (page + 1) * pageSize >= total)) return { payouts, settlements };
   }
   throw new HttpError(400, 'Nexi Checkout returned more than 2000 payouts for the month. Contact ReAI support.');
 }
 
 /**
- * @returns {{ payouts: import('../../lib/reconcile.js').PayoutItem[], bankTx: import('../../lib/reconcile.js').BankTx[], month: string, currency: string }}
+ * @returns {{ payouts: import('../../lib/reconcile.js').PayoutItem[], bankTx: import('../../lib/reconcile.js').BankTx[], month: string, currency: string, settlements: import('../../lib/settlement-voucher.js').Settlement[] }}
  */
 function sampleData() {
   const month = '2026-10';
@@ -120,11 +150,15 @@ function sampleData() {
     { id: 9001, amount: 14820.0, currencyCode: 'NOK', transactionDate: '2026-10-07', description: `Utbetaling ${prefix}-2610-001`, paymentReference: `${prefix}-2610-001` },
     { id: 9002, amount: 9645.0, currencyCode: 'NOK', transactionDate: '2026-10-16', description: `${prefix} oppgjør`, paymentReference: null },
   ];
-  return { payouts, bankTx, month, currency: 'NOK' };
+  const settlements = [
+    netsSettlement({ id: 'nets-1', reference: `${prefix}-2610-001`, date: '2026-10-06', currency: 'NOK', amount: 1482000, chargedAmount: 1534640, refundedAmount: 23000, fees: 29640 }),
+    netsSettlement({ id: 'nets-2', reference: `${prefix}-2610-002`, date: '2026-10-14', currency: 'NOK', amount: 964500, chargedAmount: 983790, refundedAmount: 0, fees: 19290 }),
+  ];
+  return { payouts, bankTx, month, currency: 'NOK', settlements };
 }
 
 /**
- * @param {{ rows: import('../../lib/reconcile.js').ReconcileRow[], month: string, currency: string, excluded: number, bankCount: number, isSample?: boolean }} state
+ * @param {{ rows: import('../../lib/reconcile.js').ReconcileRow[], month: string, currency: string, excluded: number, bankCount: number, isSample?: boolean , settlements: import('../../lib/settlement-voucher.js').Settlement[], bankId: number }} state
  */
 function renderReviewResults(state) {
   const { rows, month, currency, excluded, bankCount, isSample } = state;
@@ -182,6 +216,7 @@ function renderReviewResults(state) {
           `}
       `,
     })}
+    ${renderSettlementCard({ basePath: '/app/nets', brand: CFG.brand, settlements: state.settlements, bankId: state.bankId, currency: state.currency, foreignProvider: false, ...(state.isSample ? { isSample: true } : {}) })}
   `;
 }
 
@@ -237,7 +272,11 @@ export async function handle(request, env) {
 
   if (pathname === `${basePath}/sample`) {
     const s = sampleData();
-    return htmlResponse(renderReviewResults({ rows: matchPayouts(s.payouts, s.bankTx), month: s.month, currency: s.currency, excluded: 0, bankCount: s.bankTx.length, isSample: true }));
+    return htmlResponse(renderReviewResults({ rows: matchPayouts(s.payouts, s.bankTx), month: s.month, currency: s.currency, excluded: 0, bankCount: s.bankTx.length, isSample: true, settlements: s.settlements, bankId: 0 }));
+  }
+
+  if (pathname === `${basePath}/settlement-voucher`) {
+    return handleSettlementVoucher(request, env, { brand: CFG.brand, foreignProvider: false });
   }
 
   if (pathname === `${basePath}/export`) {
@@ -267,9 +306,10 @@ export async function handle(request, env) {
         fetchApi(fields, bounds.start, bounds.end, fetch, company.currencyCode),
         bankId > 0 ? loadPendingBankTransactions(env, session, bankId, bounds.month) : Promise.resolve([]),
       ]);
-      const matching = fetched.filter((p) => p.currency === company.currencyCode).sort((a, b) => b.date.localeCompare(a.date));
+      const matching = fetched.payouts.filter((p) => p.currency === company.currencyCode).sort((a, b) => b.date.localeCompare(a.date));
       const rows = matchPayouts(matching, bankTx);
-      return htmlResponse(renderReviewResults({ rows, month: bounds.month, currency: company.currencyCode, excluded: fetched.length - matching.length, bankCount: bankTx.length }));
+      const settlements = fetched.settlements.sort((a, b) => a.date.localeCompare(b.date));
+      return htmlResponse(renderReviewResults({ rows, month: bounds.month, currency: company.currencyCode, excluded: fetched.payouts.length - matching.length, bankCount: bankTx.length, settlements, bankId }));
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Review failed.';
       return htmlResponse(reaiCallout({ tone: 'danger', title: `Could not review ${CFG.brand}`, body: msg }));

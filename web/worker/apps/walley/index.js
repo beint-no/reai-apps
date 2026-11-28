@@ -12,6 +12,7 @@ import {
   matchPayouts,
   monthBounds,
 } from '../../lib/reconcile.js';
+import { decimalToMinor, handleSettlementVoucher, makeSettlement, renderSettlementCard } from '../../lib/settlement-voucher.js';
 import { appShell, reaiBadge, reaiCallout, reaiCard, reaiMetric } from '../../lib/ui.js';
 
 /** @typedef {import('../../lib/reconcile.js').PayoutItem} PayoutItem */
@@ -21,7 +22,7 @@ import { appShell, reaiBadge, reaiCallout, reaiCard, reaiMetric } from '../../li
 const SLUG = 'walley';
 const BRAND = 'Walley';
 const TITLE = 'Walley Settlement Reconcile';
-const LEAD = 'Compare Walley settlement payouts with pending ReAI bank transactions for one month and export a reconciliation CSV.';
+const LEAD = 'Compare Walley settlement payouts with pending ReAI bank transactions for one month, export a reconciliation CSV and optionally book each settlement as a review voucher.';
 const BASE = `/app/${SLUG}`;
 
 const WALLEY_API = 'https://api.walleypay.com';
@@ -46,6 +47,34 @@ function osloDay(iso) {
 }
 
 /**
+ * Settlement voucher parts from the documented settlement fields (decimal major units): `captured`,
+ * `refunded` (negative in the example), `compensations` (all Walley fees), `adjustments` and
+ * `ingoingBalance` (a negative balance moved from the previous settlement). The docs state no formula;
+ * the example PDF shows fees as negative, so the parts are taken as signed and a settlement whose parts do
+ * not add up to `totalAmount` cannot be booked.
+ * @param {any} s
+ * @param {string} paidOn
+ * @returns {import('../../lib/settlement-voucher.js').Settlement}
+ */
+export function walleySettlement(s, paidOn) {
+  const id = String(s?.id ?? '');
+  return makeSettlement({
+    id: `walley-${id}`,
+    date: paidOn,
+    currency: String(s?.currency ?? ''),
+    reference: String(s?.reference ?? '').trim() || id,
+    netMinor: decimalToMinor(s?.totalAmount),
+    parts: [
+      { kind: 'sales', label: 'Captured', minor: decimalToMinor(s?.captured) },
+      { kind: 'refunds', label: 'Refunded', minor: decimalToMinor(s?.refunded) },
+      { kind: 'fees', label: 'Walley fees', minor: decimalToMinor(s?.compensations) },
+      { kind: 'other', label: 'Adjustments', minor: decimalToMinor(s?.adjustments) },
+      { kind: 'balance', label: 'Balance from previous settlement', minor: decimalToMinor(s?.ingoingBalance) },
+    ],
+  });
+}
+
+/**
  * Fetches Walley settlements paid out in one month through the Reports API.
  * Docs:
  * - https://dev.walleypay.com/docs/reports/authentication (OAuth2 client credentials, production scope)
@@ -53,7 +82,7 @@ function osloDay(iso) {
  * - https://dev.walleypay.com/docs/reports/settlements-api/search (GET /reports/settlements, query/page/perPage up to 1000)
  * @param {Record<string, string>} creds `clientId`, `clientSecret`, `month` (YYYY-MM), `currency` (ISO code to filter on)
  * @param {import('../../lib/api-http.js').FetchLike} [fetchImpl]
- * @returns {Promise<PayoutItem[]>}
+ * @returns {Promise<{ payouts: PayoutItem[], settlements: import('../../lib/settlement-voucher.js').Settlement[] }>}
  */
 export async function fetchApi(creds, fetchImpl = fetch) {
   const clientId = (creds.clientId ?? '').trim();
@@ -80,6 +109,8 @@ export async function fetchApi(creds, fetchImpl = fetch) {
   const query = `startDate:>=${shiftDays(bounds.start, -45)} AND endDate:<=${bounds.lastDay} AND currency:${currency}`;
   /** @type {PayoutItem[]} */
   const payouts = [];
+  /** @type {import('../../lib/settlement-voucher.js').Settlement[]} */
+  const settlements = [];
   for (let page = 1; page <= 5; page++) {
     const data = await fetchJson(
       `${WALLEY_API}/reports/settlements?query=${encodeURIComponent(query)}&page=${page}&perPage=1000`,
@@ -94,6 +125,7 @@ export async function fetchApi(creds, fetchImpl = fetch) {
       const amountMinor = Math.round(num(s.totalAmount) * 100);
       if (amountMinor <= 0) continue;
       const id = String(s.id ?? '');
+      settlements.push(walleySettlement(s, paidOn));
       payouts.push({
         id: `walley-${id}`,
         date: paidOn,
@@ -107,12 +139,16 @@ export async function fetchApi(creds, fetchImpl = fetch) {
     const pages = Number(data?.metaData?.numberOfPages ?? 1);
     if (rows.length === 0 || page >= pages) break;
   }
-  return payouts;
+  return { payouts, settlements };
 }
 
-/** @returns {{ payouts: PayoutItem[], bankTx: BankTx[], month: string, currency: string }} */
+/** @returns {{ payouts: PayoutItem[], bankTx: BankTx[], month: string, currency: string, settlements: import('../../lib/settlement-voucher.js').Settlement[] }} */
 function sampleData() {
   return {
+    settlements: [
+      walleySettlement({ id: '501', reference: '4100501', currency: 'NOK', totalAmount: 24180.5, captured: 24592.5, refunded: 0, compensations: -412, adjustments: 0, ingoingBalance: 0 }, '2026-10-05'),
+      walleySettlement({ id: '502', reference: '4100502', currency: 'NOK', totalAmount: 18734, captured: 19520, refunded: -460, compensations: -326, adjustments: 0, ingoingBalance: 0 }, '2026-10-12'),
+    ],
     month: '2026-10',
     currency: 'NOK',
     payouts: [
@@ -128,7 +164,7 @@ function sampleData() {
 }
 
 /**
- * @param {{ rows: ReconcileRow[], month: string, currency: string, bankCount: number, isSample?: boolean }} state
+ * @param {{ rows: ReconcileRow[], month: string, currency: string, bankCount: number, isSample?: boolean, settlements: import('../../lib/settlement-voucher.js').Settlement[], bankId: number }} state
  */
 function renderReview(state) {
   const { rows, month, currency, bankCount } = state;
@@ -139,7 +175,7 @@ function renderReview(state) {
     ['provider', 'reference', 'payout_date', 'payout_amount', 'fees', 'currency', 'match_status', 'reai_bank_transaction_id', 'detail'],
     ...rows.map((r) => [BRAND, r.payout.reference, r.payout.date, (r.payout.amountMinor / 100).toFixed(2), ((r.payout.feeMinor ?? 0) / 100).toFixed(2), r.payout.currency, r.status, r.match ? String(r.match.id) : '', r.payout.detail]),
   ];
-  return reaiCard({
+  return html`${reaiCard({
     eyebrow: 'RECONCILIATION PREVIEW',
     title: `${BRAND} · ${month}`,
     badge: state.isSample
@@ -172,7 +208,8 @@ function renderReview(state) {
           </form>
         `}
     `,
-  });
+  })}
+  ${renderSettlementCard({ basePath: BASE, brand: BRAND, settlements: state.settlements, bankId: state.bankId, currency, foreignProvider: true, ...(state.isSample ? { isSample: true } : {}) })}`;
 }
 
 /**
@@ -226,7 +263,11 @@ export async function handle(request, env) {
 
   if (pathname === `${BASE}/sample`) {
     const s = sampleData();
-    return htmlResponse(renderReview({ rows: matchPayouts(s.payouts, s.bankTx), month: s.month, currency: s.currency, bankCount: s.bankTx.length, isSample: true }));
+    return htmlResponse(renderReview({ rows: matchPayouts(s.payouts, s.bankTx), month: s.month, currency: s.currency, bankCount: s.bankTx.length, isSample: true, settlements: s.settlements, bankId: 0 }));
+  }
+
+  if (pathname === `${BASE}/settlement-voucher`) {
+    return handleSettlementVoucher(request, env, { brand: BRAND, foreignProvider: true });
   }
 
   if (pathname === `${BASE}/export`) {
@@ -249,8 +290,9 @@ export async function handle(request, env) {
         fetchApi({ clientId: String(form.get('clientId') ?? ''), clientSecret: String(form.get('clientSecret') ?? ''), month, currency: company.currencyCode }),
         bankId > 0 ? loadPendingBankTransactions(env, session, bankId, bounds.month) : Promise.resolve([]),
       ]);
-      const matching = fetched.filter((p) => p.currency === company.currencyCode).sort((a, b) => b.date.localeCompare(a.date));
-      return htmlResponse(renderReview({ rows: matchPayouts(matching, bankTx), month: bounds.month, currency: company.currencyCode, bankCount: bankTx.length }));
+      const matching = fetched.payouts.filter((p) => p.currency === company.currencyCode).sort((a, b) => b.date.localeCompare(a.date));
+      const settlements = fetched.settlements.sort((a, b) => a.date.localeCompare(b.date));
+      return htmlResponse(renderReview({ rows: matchPayouts(matching, bankTx), month: bounds.month, currency: company.currencyCode, bankCount: bankTx.length, settlements, bankId }));
     } catch (err) {
       return htmlResponse(reaiCallout({ tone: 'danger', title: `Could not review ${BRAND}`, body: err instanceof Error ? err.message : 'Review failed.' }));
     }
