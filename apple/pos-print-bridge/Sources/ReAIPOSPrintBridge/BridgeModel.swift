@@ -6,6 +6,8 @@ import Observation
 final class BridgeModel {
     private(set) var state = BridgeState()
     private(set) var readable = false
+    /// Status shown while the ledger cannot be read or written.
+    private var ledgerStatus = "Paused: the receipt ledger could not be read."
     private(set) var company: Company?
     private(set) var connecting = false
     private(set) var code = ""
@@ -200,7 +202,7 @@ final class BridgeModel {
 
     /// One poll and print pass. Returns the delay before the next pass.
     private func tick() async -> TimeInterval {
-        guard readable else { status = "Paused: the receipt ledger could not be read."; return 30 }
+        guard readable else { status = ledgerStatus; return 30 }
         guard let token, let company else { status = "Connect to ReAI to print receipts."; return 5 }
         guard selecting else { status = "Choose the cash points this computer prints for."; return 5 }
         guard !state.paused else { status = "Printing is paused."; return 5 }
@@ -219,6 +221,7 @@ final class BridgeModel {
             return delay
         }
         await printPending()
+        guard readable else { status = ledgerStatus; return 30 }
         let where_ = state.allCashPoints ? "all cash points" : state.cashPoints.count == 1 ? "cash point \(state.cashPoints[0])" : "cash points " + state.cashPoints.map(String.init).joined(separator: ", ")
         if !state.printer.configured { status = "Choose a receipt printer." }
         else if let printerProblem, waiting > 0 { status = "\(printerProblem) \(waiting) receipt(s) waiting." }
@@ -297,6 +300,13 @@ final class BridgeModel {
             return false
         }
         change(id) { $0.state = .printing; $0.attempts += 1 }
+        // Send only after the printing state reached disk; otherwise a restart would print this original again.
+        guard readable else {
+            if let index = state.receipts.firstIndex(where: { $0.id == id && $0.tenantId == company.id }) { state.receipts[index] = record }
+            status = ledgerStatus
+            self.error = "The receipt ledger could not be saved, so receipt \(record.receiptNumber) was not printed. Printing is paused to prevent duplicates."
+            return false
+        }
         let data = EscPos.encode(elements, columns: state.printer.columns, openDrawer: state.openDrawerForCash && ReceiptRenderer.hasCash(sale))
         switch await printer.send(data, to: state.printer) {
         case .sent:
@@ -351,6 +361,7 @@ final class BridgeModel {
         guard readable else { return }
         do { try ledger.save(state) } catch {
             self.error = "The receipt ledger could not be saved. Printing is paused to prevent duplicates."
+            ledgerStatus = "Paused: the receipt ledger could not be saved."
             readable = false
         }
     }
