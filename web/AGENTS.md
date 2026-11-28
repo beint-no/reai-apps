@@ -20,8 +20,8 @@ npm --prefix web ci
 # Build catalog (offline placeholders), copy shared app assets and run strict JSDoc typecheck
 tools/web/build.py --offline
 
-# Local preview (static catalog + Worker SSR/HTMX apps)
-wrangler dev --config web/wrangler.jsonc
+# Local preview (static catalog + Worker SSR/HTMX apps) with a throwaway session secret
+wrangler dev --config web/wrangler.jsonc --var SESSION_SECRET:$(openssl rand -hex 32)
 
 # Deploy to apps.reai.no (requires CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and SESSION_SECRET set on Worker)
 tools/web/deploy.py
@@ -35,7 +35,7 @@ Before deploying live auth, set the Worker secret once:
 wrangler secret put SESSION_SECRET --config web/wrangler.jsonc
 ```
 
-Local `wrangler dev` on `localhost`/`127.0.0.1` automatically generates an ephemeral in-memory secret; non-localhost requests fail closed if `SESSION_SECRET` is unset.
+`wrangler dev` serves the Worker under the `apps.reai.no` route host, so pass a throwaway secret as above (the Worker only generates one itself when the request URL is `localhost` or `127.0.0.1`). Any other host fails closed if `SESSION_SECRET` is unset.
 
 ## Languages and front page
 
