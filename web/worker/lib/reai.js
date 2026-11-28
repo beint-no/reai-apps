@@ -20,7 +20,8 @@ export function reaiOrigin(env) {
  * @template T
  * @param {import('./types.d.ts').Env} env
  * @param {string} path
- * @param {{ token: string, tenantId?: number, method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', query?: Record<string, string>, body?: unknown }} options
+ * @param {{ token: string, tenantId?: number, method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', query?: Record<string, string>, body?: unknown, form?: FormData }} options
+ *   `body` is sent as JSON; `form` is sent as multipart/form-data (file uploads).
  * @returns {Promise<T>}
  */
 export async function reaiRequest(env, path, options) {
@@ -39,8 +40,11 @@ export async function reaiRequest(env, path, options) {
   if (options.tenantId !== undefined) {
     headers['x-tenant-id'] = String(options.tenantId);
   }
+  /** @type {string | FormData | undefined} */
   let body;
-  if (options.body !== undefined) {
+  if (options.form !== undefined) {
+    body = options.form;
+  } else if (options.body !== undefined) {
     headers['content-type'] = 'application/json';
     body = JSON.stringify(options.body);
   }
