@@ -66,10 +66,9 @@ Build matrices discover apps from `apps.json`. Add the ID to the matching workfl
 
 ## 4. Make it discoverable and maintainable
 
-- Write the app's `README.md`: purpose, permissions, install/update/remove instructions, local storage and recovery behavior. Keep the platform's current signing/unsigned-download guidance.
+- Write the app's `README.md`: purpose, permissions, install/update/remove instructions, local storage and recovery behavior. Reuse the platform's signing or unsigned download guidance.
 - Write its `AGENTS.md`: responsibilities, build command, API boundaries and any important recovery constraints.
 - Add a card, or a platform download on an existing card, in [site/index.html](site/index.html). Use `{{my-app.download}}` and `{{my-app.version}}` (or the Windows ID). Add the source/instructions link and icon in `site/assets/`. The site generates download URLs from published releases; never hardcode a release version.
-- Apps are English only; do not add localization resources.
 - Windows apps that should update themselves set `"updates": true` in `apps.json` and reuse [Shipping's updater](windows/shipping/Core/Updater.cs) with their own feed name and staging folder.
 - Keep dependency licenses and attribution with the app. Keep credentials and customer data outside Git.
 
@@ -81,7 +80,7 @@ For Mac, from the repository root:
 tools/apple/build.py my-app
 ```
 
-Set `SWIFT_BIN` when Swift 6.4 is not the default. For Windows, on Windows:
+Set `SWIFT_BIN` when the Swift in `.swift-version` is not the default. For Windows, on Windows:
 
 ```powershell
 ./tools/windows/build.ps1 -App my-app-windows -Architecture x64
@@ -96,6 +95,6 @@ Commit and push from a worktree/feature branch, review the PR and merge after th
 
 Mac releases reuse the repository's Apple signing/notarization environment. Windows releases are free unsigned ZIPs. No new per-app credential setup is needed for ordinary apps; review Apple signing requirements if adding restricted capabilities or embedded code.
 
-Use the manual release action on `main` for a new Mac app. If deliberately releasing from a version tag instead, a repository administrator must first allow that app's `<app>/v*` tag pattern in the `apple-release` environment's deployment rules; the existing tag rules list individual apps.
+Use the manual release action on `main` for a new Mac app. If deliberately releasing from a version tag instead, a repository administrator must first allow that app's `<app>/v*` tag pattern in the `apple-release` environment's deployment rules.
 
 [Apple release details](tools/apple/README.md) · [Windows release details](tools/windows/README.md)

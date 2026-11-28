@@ -47,7 +47,7 @@ Seconds are rounded down for each session, not carried between sessions. Matchin
 Status is checked every 30 seconds and on window activation. This is a read interval, not a save interval. Refresh an already-open ReAI timesheet to see changes.
 
 Timers keep running when the app closes, the PC sleeps, or the network disconnects. Start/Stop need internet; an unconfirmed Stop may leave the timer running until the request reaches ReAI.
-ReAI caps each session at 10 hours. Its once-per-minute expiry job completes timers that reach that limit. Sessions crossing midnight split by Europe/Oslo dates.
+ReAI caps each session at 10 hours. Sessions crossing midnight split by Europe/Oslo dates.
 
 Interrupted requests show **Retry saved request**. The exact start UUID or stop timer ID is saved before sending, and retries cannot create a second session or stop a newer timer.
 Reconnect with the original account/company to resolve a pending request.

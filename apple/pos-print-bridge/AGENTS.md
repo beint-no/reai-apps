@@ -2,7 +2,7 @@
 
 Native macOS menu bar app that prints ReAI POS fiscal receipts on ESC/POS thermal printers and kicks the cash drawer. Keep behavior aligned with windows/pos-print-bridge; both encoders must produce identical bytes for the same receipt.
 
-Build from the root with `tools/apple/build.py pos-print-bridge`. Swift 6.4, SwiftUI, Observation, macOS 15+, arm64, no third-party dependencies. MenuBarExtra plus one settings Window; LSUIElement; single instance (a second launch asks the first to show settings); SMAppService login item.
+Build from the root with `tools/apple/build.py pos-print-bridge`. No third-party dependencies. MenuBarExtra plus one settings Window; LSUIElement; single instance (a second launch asks the first to show settings); SMAppService login item.
 
 Device authorization client `pos-print-bridge`; Keychain service `no.reai.posprintbridge`; state in `~/Library/Application Support/ReAI POS Print Bridge/bridge.json`. Read `/openapi/public` before changing requests. The bridge is read-only: `/api/me`, `/api/company-settings`, `/api/vat-codes`, `/api/kassasystem/sales` and `/api/kassasystem/sales/{id}`.
 

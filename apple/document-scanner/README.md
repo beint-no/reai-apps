@@ -21,7 +21,7 @@ To update, quit the app and replace it in Applications. Turn on **Open at login*
 3. macOS may ask whether Document Scanner may use the `no.reai.findervault` Keychain item. Allow it to keep your connection, or click **Connect to ReAI** to connect again.
 4. Delete ReAI Finder Vault from Applications. If you connected again, also remove its old key in your [ReAI profile](https://app.reai.no/user/profile#user-access-tokens).
 
-If Finder Vault is still running, Document Scanner waits: quit Finder Vault and click **Move Finder Vault setup**. Finder Vault's history files stay in `~/Library/Application Support/ReAI Finder Vault` with a `.migrated` suffix, so the old app no longer watches the same folders. A watched folder that cannot be found any more shows **Unavailable**; remove it and choose it again. Older Finder Vault releases stay on GitHub.
+If Finder Vault is still running, Document Scanner waits: quit Finder Vault and click **Move Finder Vault setup**. Finder Vault's history files stay in `~/Library/Application Support/ReAI Finder Vault` with a `.migrated` suffix, so the old app no longer watches the same folders. A watched folder that cannot be found any more shows **Unavailable**; remove it and choose it again.
 
 ## Add documents
 
@@ -58,7 +58,7 @@ Local data: `~/ReAI Document Scanner` (company inbox folders and local copies) a
 
 ## Development
 
-Swift 6.4, SwiftUI, no third-party dependencies. From the repository root:
+From the repository root:
 
 ```sh
 tools/apple/build.py document-scanner

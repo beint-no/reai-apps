@@ -25,7 +25,7 @@ Releases for the same app run serially. Failed notarization publishes nothing; r
 
 The download site rebuilds after publication. Each app has its own tags and releases; GitHub's single “latest release” is not used.
 
-The build job creates a development archive with Swift 6.4 on an Apple Silicon runner. The release job imports credentials into a temporary keychain,
+The build job creates a development archive with the Swift version in `.swift-version` on an Apple Silicon runner. The release job imports credentials into a temporary keychain,
 signs with hardened runtime and a secure timestamp, creates a disk image with an Applications shortcut, signs and submits the disk image to Apple,
 staples the ticket, and verifies the result. The temporary keychain is added to the search list so macOS can resolve the certificate chain. The original search list is restored and the temporary keychain and credential files are removed even on failure.
 
@@ -71,14 +71,10 @@ References: [Developer ID certificates](https://developer.apple.com/help/account
 [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution),
 [packaging Mac software](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution).
 
-## Shipping in-app updates
+## Sparkle in-app updates
 
-Shipping uses the Sparkle version pinned in its Swift package. The build embeds its framework with symlinks preserved; release signs Autoupdate, Updater.app, both XPC helpers and the framework inside-out before signing the host with hardened runtime. Other apps remain independent.
+Apps with `"sparkle": true` in `apps.json` embed the Sparkle version pinned in their `Package.resolved`; `tools/apple/sparkle.py` must pin the same release or the build fails. The build embeds the framework with symlinks preserved; release signs Autoupdate, Updater.app, both XPC helpers and the framework inside-out before signing the host with hardened runtime.
 
-The `apple-release` secret `SHIPPING_SPARKLE_PRIVATE_KEY` signs the notarized DMG and appcast. Its public key is in Shipping's Info.plist; the private key is also retained in the operator's login Keychain under Sparkle account `no.reai.shipping`. To rotate, follow Sparkle's key-rotation guidance and preserve the Apple signing identity. Never print or commit the private key.
+Each such app has its own Sparkle signing key. The `apple-release` secret named by `sparkle_key_secret` in `apps.json` signs the notarized DMG and appcast, the public key is in the app's Info.plist, and the private key is also retained in the operator's login Keychain under the app's bundle ID as Sparkle account. To rotate, follow Sparkle's key-rotation guidance and preserve the Apple signing identity. Never print or commit a private key.
 
-After notarization, the pinned Sparkle distribution (SHA-256 verified) generates a signed `shipping.xml` release asset pointing at that release's DMG. Pages copies the newest published Shipping release's feed without modification. Future Shipping releases automatically update this feed. Shipping defaults to checks every 24 hours while running, Monday–Friday in the Mac’s local time, with automatic downloads and installation on quit. A delegate defers checks on weekends or while shipping, printing, loading locations or authorizing until the next daily cycle. Manual **Check for Updates…** remains available any day when idle. Sparkle preserves user update preferences. Existing versions without Sparkle need one manual installation to gain the updater.
-
-## Product Labels in-app updates
-
-Product Labels uses the same pinned Sparkle build/sign/notarize pipeline, with independent identity, `product-labels.xml`, and `PRODUCT_LABELS_SPARKLE_PRIVATE_KEY` in `apple-release`. Its private signing key is retained in the operator's login Keychain under account `no.reai.productlabels`; only the public key belongs in Info.plist. `apps.json` declares updater support and the matching release secret for each app. Pages copies each published signed feed without modification. Product Labels follows Shipping’s weekday automatic update schedule and allows manual checks any day when idle. Shipping's key and feed remain independent.
+After notarization, the pinned Sparkle distribution (SHA-256 verified) generates a signed `<app>.xml` release asset pointing at that release's DMG. Pages copies the newest published release's feed to `updates/<app>.xml` without modification. Each app's README describes its update schedule.

@@ -2,12 +2,12 @@
 
 Native Mac app for price tags, product labels and retail or Code 128 barcode labels. Create labels manually without an account, or connect to ReAI to choose product variants. Designed for printing many labels in one batch.
 
-## Install on the Mac mini
+## Install
 
 1. [Download ReAI Product Labels](https://beint-no.github.io/reai-apps/#product-labels), open the signed and Apple-notarized DMG, and drag the app into Applications. Requires an Apple Silicon Mac (M1 or newer), macOS 15+.
 2. Install the label printer in System Settings → Printers & Scanners using a PDF-capable driver. Load the stock you will use.
 3. Open the app. For your product catalog, click **Connect to ReAI**, approve the code in your browser and choose the company. Your ReAI user needs permission to read products. Manual labels work without connecting.
-4. Choose **Price label**, **Product label**, **Barcode label** or **Barcode only**. The initial stock is **50 × 30 mm**. **40 × 27 mm** is available as a stock preset. Your chosen dimensions persist across restarts and design changes. Other stock presets and custom sizes (25–110 mm wide, 20–150 mm high) are available.
+4. Choose **Price label**, **Product label**, **Barcode label** or **Barcode only**. The default stock is **50 × 30 mm**; choose another preset or a custom size (25–110 mm wide, 20–150 mm high). Your chosen dimensions persist across restarts and design changes.
 5. Choose your installed printer and **Print one test label**. Check the size, readability and barcode with your actual scanner.
 
 ## Bulk printing
@@ -20,7 +20,7 @@ PDFs have one label per page with the selected physical dimensions. Printing req
 
 ## Updates, privacy and recovery
 
-Use **ReAI Product Labels → Check for Updates…**, also available from the menu bar icon, to install and relaunch future signed updates. Use this once to upgrade from 0.1.6 or earlier. The updated app checks every 24 hours on weekdays while running and idle, downloads signed updates and installs them when you quit. Manual checks work any day when idle.
+Use **ReAI Product Labels → Check for Updates…**, also available from the menu bar icon, to install and relaunch signed updates. The app checks every 24 hours on weekdays while running and idle, downloads signed updates and installs them when you quit. Manual checks work any day when idle.
 
 The app only reads ReAI products; it does not change stock, prices or fulfillment. Products synced into ReAI from Shopify can be selected from ReAI; there is no separate direct Shopify login. Access tokens stay in macOS Keychain under `no.reai.productlabels`, restricted to the approved company. Revoke access in your [ReAI profile](https://app.reai.no/user/profile#user-access-tokens).
 
