@@ -11,12 +11,13 @@ import {
   matchPayouts,
   monthBounds,
 } from '../../lib/reconcile.js';
+import { handleSettlementVoucher, makeSettlement, renderSettlementCard } from '../../lib/settlement-voucher.js';
 import { appShell, reaiBadge, reaiCallout, reaiCard, reaiMetric } from '../../lib/ui.js';
 
 const CFG = {
   "brand": "Klarna",
   "title": "Klarna Reconcile",
-  "lead": "Compare Klarna settlement payouts against pending ReAI bank transactions for one month and export a CSV report.",
+  "lead": "Compare Klarna settlement payouts against pending ReAI bank transactions for one month, export a CSV report and optionally book each settlement as a review voucher.",
   "fields": [
     {
       "key": "apiKey",
@@ -76,6 +77,43 @@ function osloDay(iso) {
 
 /** Documented maximum page size for GET /settlements/v1/payouts. */
 const PAGE_SIZE = 500;
+/** Settlement types that are not money movements: an invoice for fees and a debt statement. */
+const NOT_PAYOUTS = new Set(['GROSS_FEE', 'DEBT_STATEMENT']);
+
+/**
+ * Builds the settlement voucher parts from a payout's `totals` (positive magnitudes in minor units).
+ * Formula from https://docs.klarna.com/acquirer/klarna/after-payments/settlements/settlement-files/
+ * (total_settlement_amount): sales + commission + credit + release + fee correction + fee refund
+ * - returns - reversals - fees - tax - commission reversals - charges - repay - holdback. A settlement
+ * floored at zero raises the debt by `deposit_amount`, and `tax_refund_amount` returns fee VAT.
+ * @param {{ payment_reference?: unknown, payout_date?: unknown, currency_code?: unknown, merchant_settlement_type?: unknown, totals?: Record<string, unknown> }} item
+ * @returns {import('../../lib/settlement-voucher.js').Settlement}
+ */
+export function klarnaSettlement(item) {
+  const t = item.totals ?? {};
+  const n = (/** @type {string} */ k) => Math.round(Number(t[k] ?? 0)) || 0;
+  const type = String(item.merchant_settlement_type ?? 'NET');
+  return makeSettlement({
+    id: String(item.payment_reference),
+    date: osloDay(String(item.payout_date)),
+    currency: String(item.currency_code),
+    netMinor: n('settlement_amount'),
+    parts: [
+      { kind: 'sales', label: 'Sales', minor: n('sale_amount') },
+      { kind: 'refunds', label: 'Returns', minor: -n('return_amount') },
+      { kind: 'chargebacks', label: 'Reversals (disputes)', minor: -n('reversal_amount') },
+      { kind: 'fees', label: 'Klarna fees', minor: -n('fee_amount') - n('tax_amount') + n('fee_correction_amount') + n('fee_refund_amount') + n('tax_refund_amount'), vatMinor: n('tax_refund_amount') - n('tax_amount') },
+      { kind: 'other', label: 'Commissions', minor: n('commission_amount') - n('commission_reversal_amount') },
+      { kind: 'other', label: 'Credits', minor: n('credit_amount') },
+      { kind: 'other', label: 'Charges', minor: -n('charge_amount') },
+      { kind: 'balance', label: 'Debt repaid to Klarna', minor: -n('repay_amount') },
+      { kind: 'balance', label: 'Debt to Klarna increased', minor: n('deposit_amount') },
+      { kind: 'balance', label: 'Holdback', minor: -n('holdback_amount') },
+      { kind: 'balance', label: 'Holdback released', minor: n('release_amount') },
+    ],
+    ...(type === 'GROSS' ? { note: 'Gross settlement: Klarna invoices the fees separately.' } : {}),
+  });
+}
 
 /**
  * Lists Klarna payouts with a payout date in the month (Europe/Oslo days), filtered server-side by currency.
@@ -83,9 +121,11 @@ const PAGE_SIZE = 500;
  * @param {string} start First day of the month, YYYY-MM-DD.
  * @param {string} end First day of the next month, YYYY-MM-DD.
  * @param {string} currency ISO 4217 currency of the ReAI company.
- * @returns {Promise<import('../../lib/reconcile.js').PayoutItem[]>}
+ * @returns {Promise<{ payouts: import('../../lib/reconcile.js').PayoutItem[], settlements: import('../../lib/settlement-voucher.js').Settlement[] }>}
  */
 async function fetchKlarnaPayouts(fields, start, end, currency) {
+  /** @type {import('../../lib/settlement-voucher.js').Settlement[]} */
+  const settlements = [];
   const key = (fields.apiKey ?? '').trim();
   if (!/^klarna_live_api_[A-Za-z0-9_.+/=*-]+$/.test(key)) {
     throw new HttpError(400, 'Paste a live Klarna API key beginning with klarna_live_api_ from the Klarna Partner Portal.');
@@ -116,6 +156,8 @@ async function fetchKlarnaPayouts(fields, start, end, currency) {
     const items = Array.isArray(r.data?.payouts) ? r.data.payouts : [];
     for (const item of items) {
       const t = item.totals ?? {};
+      if (NOT_PAYOUTS.has(String(item.merchant_settlement_type ?? ''))) continue;
+      settlements.push(klarnaSettlement(item));
       payouts.push({
         id: String(item.payment_reference),
         date: osloDay(String(item.payout_date)),
@@ -128,14 +170,14 @@ async function fetchKlarnaPayouts(fields, start, end, currency) {
     offset += items.length;
     const total = typeof r.data?.pagination?.total === 'number' ? r.data.pagination.total : Infinity;
     if (items.length < PAGE_SIZE || offset >= total) {
-      return payouts;
+      return { payouts, settlements };
     }
   }
   throw new HttpError(400, 'Klarna returned more payouts than one review can show. Contact ReAI support.');
 }
 
 /**
- * @returns {{ payouts: import('../../lib/reconcile.js').PayoutItem[], bankTx: import('../../lib/reconcile.js').BankTx[], month: string, currency: string }}
+ * @returns {{ payouts: import('../../lib/reconcile.js').PayoutItem[], bankTx: import('../../lib/reconcile.js').BankTx[], month: string, currency: string, settlements: import('../../lib/settlement-voucher.js').Settlement[] }}
  */
 function sampleData() {
   const month = '2026-10';
@@ -151,11 +193,15 @@ function sampleData() {
     { id: 9001, amount: 14820.0, currencyCode: 'NOK', transactionDate: '2026-10-07', description: `Utbetaling ${prefix}-2610-001`, paymentReference: `${prefix}-2610-001` },
     { id: 9002, amount: 9645.0, currencyCode: 'NOK', transactionDate: '2026-10-16', description: `${prefix} oppgjør`, paymentReference: null },
   ];
-  return { payouts, bankTx, month, currency: 'NOK' };
+  const settlements = [
+    klarnaSettlement({ payment_reference: `${prefix}-2610-001`, payout_date: '2026-10-06T08:00:00Z', currency_code: 'NOK', merchant_settlement_type: 'NET', totals: { sale_amount: 1540000, return_amount: 32000, fee_amount: 26000, settlement_amount: 1482000 } }),
+    klarnaSettlement({ payment_reference: `${prefix}-2610-002`, payout_date: '2026-10-14T08:00:00Z', currency_code: 'NOK', merchant_settlement_type: 'NET', totals: { sale_amount: 1001500, return_amount: 20000, fee_amount: 17000, settlement_amount: 964500 } }),
+  ];
+  return { payouts, bankTx, month, currency: 'NOK', settlements };
 }
 
 /**
- * @param {{ rows: import('../../lib/reconcile.js').ReconcileRow[], month: string, currency: string, excluded: number, bankCount: number, isSample?: boolean }} state
+ * @param {{ rows: import('../../lib/reconcile.js').ReconcileRow[], month: string, currency: string, excluded: number, bankCount: number, isSample?: boolean, settlements: import('../../lib/settlement-voucher.js').Settlement[], bankId: number }} state
  */
 function renderReviewResults(state) {
   const { rows, month, currency, excluded, bankCount, isSample } = state;
@@ -203,6 +249,7 @@ function renderReviewResults(state) {
           `}
       `,
     })}
+    ${renderSettlementCard({ basePath: '/app/klarna', brand: CFG.brand, settlements: state.settlements, bankId: state.bankId, currency, foreignProvider: true, ...(isSample ? { isSample: true } : {}) })}
   `;
 }
 
@@ -258,7 +305,11 @@ export async function handle(request, env) {
 
   if (pathname === `${basePath}/sample`) {
     const s = sampleData();
-    return htmlResponse(renderReviewResults({ rows: matchPayouts(s.payouts, s.bankTx), month: s.month, currency: s.currency, excluded: 0, bankCount: s.bankTx.length, isSample: true }));
+    return htmlResponse(renderReviewResults({ rows: matchPayouts(s.payouts, s.bankTx), month: s.month, currency: s.currency, excluded: 0, bankCount: s.bankTx.length, isSample: true, settlements: s.settlements, bankId: 0 }));
+  }
+
+  if (pathname === `${basePath}/settlement-voucher`) {
+    return handleSettlementVoucher(request, env, { brand: CFG.brand, foreignProvider: true });
   }
 
   if (pathname === `${basePath}/export`) {
@@ -288,9 +339,10 @@ export async function handle(request, env) {
         fetchKlarnaPayouts(fields, bounds.start, bounds.end, company.currencyCode),
         bankId > 0 ? loadPendingBankTransactions(env, session, bankId, bounds.month) : Promise.resolve([]),
       ]);
-      const matching = fetched.filter((p) => p.currency === company.currencyCode).sort((a, b) => b.date.localeCompare(a.date));
+      const matching = fetched.payouts.filter((p) => p.currency === company.currencyCode).sort((a, b) => b.date.localeCompare(a.date));
       const rows = matchPayouts(matching, bankTx);
-      return htmlResponse(renderReviewResults({ rows, month: bounds.month, currency: company.currencyCode, excluded: fetched.length - matching.length, bankCount: bankTx.length }));
+      const settlements = fetched.settlements.sort((a, b) => a.date.localeCompare(b.date));
+      return htmlResponse(renderReviewResults({ rows, month: bounds.month, currency: company.currencyCode, excluded: fetched.payouts.length - matching.length, bankCount: bankTx.length, settlements, bankId }));
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Review failed.';
       return htmlResponse(reaiCallout({ tone: 'danger', title: `Could not review ${CFG.brand}`, body: msg }));

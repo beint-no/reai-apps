@@ -12,6 +12,7 @@ import {
   matchPayouts,
   monthBounds,
 } from '../../lib/reconcile.js';
+import { handleSettlementVoucher, makeSettlement, renderSettlementCard } from '../../lib/settlement-voucher.js';
 import { appShell, reaiBadge, reaiCallout, reaiCard, reaiMetric } from '../../lib/ui.js';
 
 /** @typedef {import('../../lib/reconcile.js').PayoutItem} PayoutItem */
@@ -21,10 +22,52 @@ import { appShell, reaiBadge, reaiCallout, reaiCard, reaiMetric } from '../../li
 const SLUG = 'svea';
 const BRAND = 'Svea';
 const TITLE = 'Svea Checkout Settlement Reconcile';
-const LEAD = 'Compare daily Svea Checkout payouts with pending ReAI bank transactions for one month and export a reconciliation CSV.';
+const LEAD = 'Compare daily Svea Checkout payouts with pending ReAI bank transactions for one month, export a reconciliation CSV and optionally book each payout as a review voucher.';
 const BASE = `/app/${SLUG}`;
 
 const SVEA_ADMIN_API = 'https://paymentadminapi.svea.com';
+/** Report row types that move the debt balance rather than an order; the summary covers them. */
+const DEBT_ROWS = new Set(['OpeningBalanceDebt', 'ClosingBalanceDebt', 'DebtPayment', 'ManualBalanceDebt']);
+const CREDIT_ROWS = new Set(['Credit', 'ManualCredit']);
+const ORDER_ROWS = new Set(['Order', 'Purchase', 'ManualOrder', 'CreatedInvoice', 'BoughtAdminInvoice', 'SveaInvoice']);
+
+/**
+ * Settlement voucher parts for one client report. Rows give the order amount (`nominalAmount`), credits
+ * are rows with `creditId` or row type Credit/ManualCredit, the summary gives the fees excluding VAT and the
+ * fee VAT, and the difference between the paid amount including and excluding withholding is the opening
+ * balance settled. The docs state no signs or formula, so a payout whose parts do not add up to
+ * `sveaPaidAmountIncludingWithholding` cannot be booked.
+ * @param {any} client
+ * @param {string} date
+ * @returns {import('../../lib/settlement-voucher.js').Settlement}
+ */
+export function sveaSettlement(client, date) {
+  const report = client?.paymentReport ?? {};
+  const m = (/** @type {unknown} */ v) => Math.round(num(v));
+  /** @type {import('../../lib/settlement-voucher.js').SettlementPart[]} */
+  const parts = [];
+  for (const row of Array.isArray(client?.rows) ? client.rows : []) {
+    const type = String(row?.rowType ?? '');
+    if (DEBT_ROWS.has(type)) continue;
+    const nominal = m(row?.nominalAmount);
+    if (row?.creditId || CREDIT_ROWS.has(type)) parts.push({ kind: 'refunds', label: 'Credits', minor: -Math.abs(nominal) });
+    else if (type === 'ManualChargeback') parts.push({ kind: 'chargebacks', label: 'Chargebacks', minor: -Math.abs(nominal) });
+    else if (ORDER_ROWS.has(type)) parts.push({ kind: 'sales', label: 'Orders', minor: nominal });
+    else parts.push({ kind: 'other', label: type || 'Other rows', minor: nominal });
+  }
+  const feeVat = m(report.feeVatAmount);
+  parts.push({ kind: 'fees', label: 'Svea fees', minor: -(Math.abs(m(report.feeAmountExcludingVat)) + Math.abs(feeVat)), vatMinor: -Math.abs(feeVat) });
+  parts.push({ kind: 'balance', label: 'Opening balance settled', minor: m(report.sveaPaidAmountIncludingWithholding) - m(report.sveaPaidAmountExcludingWithholding) });
+  const clientId = String(client?.clientId ?? '');
+  return makeSettlement({
+    id: `svea-${clientId}-${date}`,
+    date,
+    currency: String(report.currency ?? ''),
+    reference: `${clientId}/${date}`,
+    netMinor: m(report.sveaPaidAmountIncludingWithholding),
+    parts,
+  });
+}
 
 /**
  * Svea Payment Admin API Authorization header: "Svea " + base64("{merchantId}:{SHA512 hex upper of body+secret+timestamp}").
@@ -47,7 +90,7 @@ async function sveaAuthorization(merchantId, secret, timestamp) {
  * - https://paymentsdocs.svea.com/docs/getting-started/before-you-start/ (production host paymentadminapi.svea.com, minor units)
  * @param {Record<string, string>} creds `merchantId`, `secret`, `month` (YYYY-MM)
  * @param {import('../../lib/api-http.js').FetchLike} [fetchImpl]
- * @returns {Promise<PayoutItem[]>}
+ * @returns {Promise<{ payouts: PayoutItem[], settlements: import('../../lib/settlement-voucher.js').Settlement[] }>}
  */
 export async function fetchApi(creds, fetchImpl = fetch) {
   const merchantId = (creds.merchantId ?? '').trim();
@@ -74,6 +117,8 @@ export async function fetchApi(creds, fetchImpl = fetch) {
 
   /** @type {PayoutItem[]} */
   const payouts = [];
+  /** @type {import('../../lib/settlement-voucher.js').Settlement[]} */
+  const settlements = [];
   for (let i = 0; i < days.length; i += 6) {
     const batch = days.slice(i, i + 6);
     const reports = await Promise.all(batch.map(async (day) => {
@@ -93,6 +138,7 @@ export async function fetchApi(creds, fetchImpl = fetch) {
         if (amountMinor <= 0) continue;
         const date = /^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(String(client.reconciliationDate ?? '')) ? String(client.reconciliationDate).slice(0, 10) : day;
         const clientId = String(client.clientId ?? merchantId);
+        settlements.push(sveaSettlement({ ...client, clientId }, date));
         payouts.push({
           id: `svea-${clientId}-${date}`,
           date,
@@ -105,12 +151,19 @@ export async function fetchApi(creds, fetchImpl = fetch) {
       }
     }
   }
-  return payouts;
+  return { payouts, settlements };
 }
 
-/** @returns {{ payouts: PayoutItem[], bankTx: BankTx[], month: string, currency: string }} */
+/** @returns {{ payouts: PayoutItem[], bankTx: BankTx[], month: string, currency: string, settlements: import('../../lib/settlement-voucher.js').Settlement[] }} */
 function sampleData() {
+  /** @param {string} date @param {number} paid @param {number[]} orders @param {number} fee @param {number} vat */
+  const report = (date, paid, orders, fee, vat) => sveaSettlement({
+    clientId: 58702,
+    paymentReport: { sveaPaidAmountExcludingWithholding: paid, sveaPaidAmountIncludingWithholding: paid, feeAmountExcludingVat: fee, feeVatAmount: vat, currency: 'NOK' },
+    rows: orders.map((n) => ({ rowType: n < 0 ? 'Credit' : 'Order', nominalAmount: n, ...(n < 0 ? { creditId: 1 } : {}) })),
+  }, date);
   return {
+    settlements: [report('2026-10-06', 1264800, [700000, 602700, -19000], 15120, 3780), report('2026-10-07', 893250, [906650], 10720, 2680)],
     month: '2026-10',
     currency: 'NOK',
     payouts: [
@@ -126,7 +179,7 @@ function sampleData() {
 }
 
 /**
- * @param {{ rows: ReconcileRow[], month: string, currency: string, excluded: number, bankCount: number, isSample?: boolean }} state
+ * @param {{ rows: ReconcileRow[], month: string, currency: string, excluded: number, bankCount: number, isSample?: boolean, settlements: import('../../lib/settlement-voucher.js').Settlement[], bankId: number }} state
  */
 function renderReview(state) {
   const { rows, month, currency, excluded, bankCount } = state;
@@ -137,7 +190,7 @@ function renderReview(state) {
     ['provider', 'reference', 'payout_date', 'payout_amount', 'fees', 'currency', 'match_status', 'reai_bank_transaction_id', 'detail'],
     ...rows.map((r) => [BRAND, r.payout.reference, r.payout.date, (r.payout.amountMinor / 100).toFixed(2), ((r.payout.feeMinor ?? 0) / 100).toFixed(2), r.payout.currency, r.status, r.match ? String(r.match.id) : '', r.payout.detail]),
   ];
-  return reaiCard({
+  return html`${reaiCard({
     eyebrow: 'RECONCILIATION PREVIEW',
     title: `${BRAND} · ${month}`,
     badge: state.isSample
@@ -170,7 +223,8 @@ function renderReview(state) {
           </form>
         `}
     `,
-  });
+  })}
+  ${renderSettlementCard({ basePath: BASE, brand: BRAND, settlements: state.settlements, bankId: state.bankId, currency, foreignProvider: false, ...(state.isSample ? { isSample: true } : {}) })}`;
 }
 
 /**
@@ -224,7 +278,11 @@ export async function handle(request, env) {
 
   if (pathname === `${BASE}/sample`) {
     const s = sampleData();
-    return htmlResponse(renderReview({ rows: matchPayouts(s.payouts, s.bankTx), month: s.month, currency: s.currency, excluded: 0, bankCount: s.bankTx.length, isSample: true }));
+    return htmlResponse(renderReview({ rows: matchPayouts(s.payouts, s.bankTx), month: s.month, currency: s.currency, excluded: 0, bankCount: s.bankTx.length, isSample: true, settlements: s.settlements, bankId: 0 }));
+  }
+
+  if (pathname === `${BASE}/settlement-voucher`) {
+    return handleSettlementVoucher(request, env, { brand: BRAND, foreignProvider: false });
   }
 
   if (pathname === `${BASE}/export`) {
@@ -247,8 +305,9 @@ export async function handle(request, env) {
         fetchApi({ merchantId: String(form.get('merchantId') ?? ''), secret: String(form.get('secret') ?? ''), month }),
         bankId > 0 ? loadPendingBankTransactions(env, session, bankId, bounds.month) : Promise.resolve([]),
       ]);
-      const matching = fetched.filter((p) => p.currency === company.currencyCode).sort((a, b) => b.date.localeCompare(a.date));
-      return htmlResponse(renderReview({ rows: matchPayouts(matching, bankTx), month: bounds.month, currency: company.currencyCode, excluded: fetched.length - matching.length, bankCount: bankTx.length }));
+      const matching = fetched.payouts.filter((p) => p.currency === company.currencyCode).sort((a, b) => b.date.localeCompare(a.date));
+      const settlements = fetched.settlements.sort((a, b) => a.date.localeCompare(b.date));
+      return htmlResponse(renderReview({ rows: matchPayouts(matching, bankTx), month: bounds.month, currency: company.currencyCode, excluded: fetched.payouts.length - matching.length, bankCount: bankTx.length, settlements, bankId }));
     } catch (err) {
       return htmlResponse(reaiCallout({ tone: 'danger', title: `Could not review ${BRAND}`, body: err instanceof Error ? err.message : 'Review failed.' }));
     }

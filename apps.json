@@ -727,5 +727,103 @@
     "industry": "operations",
     "path": "web/worker/apps/webcrm/",
     "route": "/app/webcrm/"
+  },
+  "contracting-web": {
+    "name": "ReAI Contracting Works Invoicing",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/contracting/",
+    "route": "/app/contracting/"
+  },
+  "hiiretail-web": {
+    "name": "ReAI Hii Retail General Ledger",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/hiiretail/",
+    "route": "/app/hiiretail/"
+  },
+  "infosoft-web": {
+    "name": "ReAI INFO-Subscription Sales",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/infosoft/",
+    "route": "/app/infosoft/"
+  },
+  "kustom-web": {
+    "name": "ReAI Kustom Settlements",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/kustom/",
+    "route": "/app/kustom/"
+  },
+  "nexudus-web": {
+    "name": "ReAI Nexudus Invoices",
+    "platform": "web",
+    "industry": "real-estate",
+    "path": "web/worker/apps/nexudus/",
+    "route": "/app/nexudus/"
+  },
+  "odoo-web": {
+    "name": "ReAI Odoo Invoicing",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/odoo/",
+    "route": "/app/odoo/"
+  },
+  "officernd-web": {
+    "name": "ReAI OfficeRnD Invoices",
+    "platform": "web",
+    "industry": "real-estate",
+    "path": "web/worker/apps/officernd/",
+    "route": "/app/officernd/"
+  },
+  "opera-cloud-web": {
+    "name": "ReAI OPERA Cloud Daily Revenue",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/opera-cloud/",
+    "route": "/app/opera-cloud/"
+  },
+  "prodsys-web": {
+    "name": "ReAI ProdSys Invoicing",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/prodsys/",
+    "route": "/app/prodsys/"
+  },
+  "restolution-web": {
+    "name": "ReAI Restolution Daily Sales",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/restolution/",
+    "route": "/app/restolution/"
+  },
+  "sendregning-web": {
+    "name": "ReAI SendRegning Invoicing",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/sendregning/",
+    "route": "/app/sendregning/"
+  },
+  "servicebridge-web": {
+    "name": "ReAI GPS Insight Field Service Invoices",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/servicebridge/",
+    "route": "/app/servicebridge/"
+  },
+  "telaris-web": {
+    "name": "ReAI Telaris Invoices",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/telaris/",
+    "route": "/app/telaris/"
+  },
+  "younium-web": {
+    "name": "ReAI Younium Invoices",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/younium/",
+    "route": "/app/younium/"
   }
 }

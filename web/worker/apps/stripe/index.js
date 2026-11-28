@@ -5,10 +5,9 @@ import { HttpError, errorResponse, requireSameOrigin } from '../../lib/http.js';
 import { reaiAll, reaiOrigin, reaiRequest } from '../../lib/reai.js';
 import { formatMinor } from '../../lib/reconcile.js';
 import { appShell, reaiBadge, reaiCallout, reaiCard, reaiMetric } from '../../lib/ui.js';
+import { STRIPE_VERSION, handlePayoutRoutes, payoutBanks, renderPayoutForm, renderPayoutReview, samplePayouts } from './payouts.js';
 
 const SUPPORTED_CURRENCIES = new Set(['NOK', 'EUR', 'USD', 'GBP']);
-/** Latest stable (GA) API version in https://docs.stripe.com/changelog as of 2026-11-28. */
-const STRIPE_VERSION = '2026-11-18.endive';
 /** Stripe list endpoints return at most 100 objects per page; this bounds one preview at five pages per list. */
 const LIST_PAGES = 5;
 const OSLO_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Oslo', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -398,6 +397,7 @@ export async function handleStripe(request, env) {
         zeroProducts = [];
       }
     }
+    const banks = await payoutBanks(env, session);
     const body = html`
       <section class="app-intro">
         <p class="eyebrow">PAYMENTS & SALES MIGRATION</p>
@@ -440,6 +440,8 @@ export async function handleStripe(request, env) {
         })}
 
         <div id="stripe-output" class="stack"></div>
+
+        ${renderPayoutForm(banks)}
       </div>
     `;
     return htmlResponse(
@@ -458,6 +460,11 @@ export async function handleStripe(request, env) {
   const originError = requireSameOrigin(request);
   if (originError) {
     return originError;
+  }
+
+  const payoutResponse = await handlePayoutRoutes(request, env);
+  if (payoutResponse) {
+    return payoutResponse;
   }
 
   if (pathname === '/app/stripe/sample') {
@@ -528,7 +535,7 @@ export async function handleStripe(request, env) {
       },
     ];
     return htmlResponse(
-      renderStripePreview({
+      html`${renderStripePreview({
         stripeAccount: 'acct_sample_demo',
         stripeKey: '',
         currency: 'NOK',
@@ -547,7 +554,8 @@ export async function handleStripe(request, env) {
           customerId: matchCustomer(sub.customer?.email, customers)?.id ?? 0,
         })),
         isSample: true,
-      }),
+      })}
+      ${renderPayoutReview({ ...samplePayouts(), month: '2026-10', currency: 'NOK', bankId: 0, isSample: true })}`,
     );
   }
 

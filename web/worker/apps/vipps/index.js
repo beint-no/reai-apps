@@ -11,12 +11,13 @@ import {
   matchPayouts,
   monthBounds,
 } from '../../lib/reconcile.js';
+import { handleSettlementVoucher, makeSettlement, renderSettlementCard } from '../../lib/settlement-voucher.js';
 import { appShell, reaiBadge, reaiCallout, reaiCard, reaiMetric } from '../../lib/ui.js';
 
 const CFG = {
   "brand": "Vipps",
   "title": "Vipps Reconcile",
-  "lead": "Compare Vipps MobilePay scheduled payouts against pending ReAI bank transactions for one month and export a CSV report.",
+  "lead": "Compare Vipps MobilePay scheduled payouts against pending ReAI bank transactions for one month, export a CSV report and optionally book each payout as a review voucher.",
   "fields": [
     {
       "key": "clientId",
@@ -91,6 +92,59 @@ export function ledgerDates(start, end, now = Date.now()) {
   return out;
 }
 
+/** Entry types that move disputed captures on the funds ledger (older data, entry types page). */
+const DISPUTE_ENTRIES = new Set(['retained-disputed-capture', 'returned-disputed-capture']);
+
+/**
+ * Builds one settlement per `payout-scheduled` entry. A payout covers one or more complete ledger dates and
+ * its entry is the last one of its date (https://developer.vippsmobilepay.com/docs/APIs/report-api/api-guide/settlement-process/),
+ * so the entries since the previous payout make it up. The balance before the group and the balance left
+ * after the payout (rolling reserve, negative carry-over) close the sum:
+ * balanceBefore + entries + payout amount = balanceAfter.
+ * @param {Array<{ ledgerId: string, currency?: string, days: Array<{ day: string, items: any[] }> }>} ledgers
+ * @returns {import('../../lib/settlement-voucher.js').Settlement[]}
+ */
+export function vippsSettlements(ledgers) {
+  /** @type {import('../../lib/settlement-voucher.js').Settlement[]} */
+  const out = [];
+  for (const ledger of ledgers) {
+    /** @type {import('../../lib/settlement-voucher.js').SettlementPart[]} */
+    let parts = [];
+    /** @type {number | null} */
+    let opening = null;
+    for (const { items } of [...ledger.days].sort((a, b) => a.day.localeCompare(b.day))) {
+      for (const e of items) {
+        const amount = Number.isInteger(e?.amount) ? e.amount : 0;
+        if (opening === null) opening = Number.isInteger(e?.balanceBefore) ? e.balanceBefore : 0;
+        const type = String(e?.entryType ?? '');
+        if (type === 'payout-scheduled') {
+          out.push(makeSettlement({
+            id: String(e.pspReference ?? `${ledger.ledgerId}:${e.ledgerDate}`),
+            date: String(e.ledgerDate ?? '').slice(0, 10),
+            currency: String(e.currency ?? ledger.currency ?? ''),
+            reference: String(e.pspReference ?? ''),
+            netMinor: -amount,
+            parts: [
+              { kind: 'balance', label: 'Balance at Vipps before', minor: opening ?? 0 },
+              ...parts,
+              { kind: 'balance', label: 'Balance kept at Vipps', minor: -(Number.isInteger(e.balanceAfter) ? e.balanceAfter : 0) },
+            ],
+          }));
+          parts = [];
+          opening = null;
+          continue;
+        }
+        if (type === 'capture') parts.push({ kind: 'sales', label: 'Captures', minor: amount });
+        else if (type === 'refund') parts.push({ kind: 'refunds', label: 'Refunds', minor: amount });
+        else if (type === 'fees-retained') parts.push({ kind: 'fees', label: 'Vipps fees', minor: amount });
+        else if (DISPUTE_ENTRIES.has(type)) parts.push({ kind: 'chargebacks', label: 'Disputes', minor: amount });
+        else parts.push({ kind: 'other', label: type || 'Other entries', minor: amount });
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Fetches scheduled payouts from the Report API v2 for one month.
  * Docs: https://developer.vippsmobilepay.com/docs/APIs/report-api/api-guide/fetching-report-data/
@@ -101,7 +155,7 @@ export function ledgerDates(start, end, now = Date.now()) {
  * @param {string} end
  * @param {typeof fetch} [fetchImpl]
  * @param {number} [now]
- * @returns {Promise<{ payouts: import('../../lib/reconcile.js').PayoutItem[], openDates: number, calls: number }>}
+ * @returns {Promise<{ payouts: import('../../lib/reconcile.js').PayoutItem[], settlements: import('../../lib/settlement-voucher.js').Settlement[], openDates: number, calls: number }>}
  */
 export async function fetchVippsPayouts(fields, start, end, fetchImpl = fetch, now = Date.now()) {
   const budget = { calls: 0 };
@@ -150,8 +204,13 @@ export async function fetchVippsPayouts(fields, start, end, fetchImpl = fetch, n
   /** @type {import('../../lib/reconcile.js').PayoutItem[]} */
   const payouts = [];
   let openDates = 0;
+  /** @type {Map<string, Array<{ day: string, items: any[] }>>} */
+  const daysByLedger = new Map();
   /** @param {{ ledger: { ledgerId: string }, day: string }} task */
   const runTask = async ({ ledger, day }) => {
+    /** @type {any[]} */
+    const dayItems = [];
+    daysByLedger.set(ledger.ledgerId, [...(daysByLedger.get(ledger.ledgerId) ?? []), { day, items: dayItems }]);
     let c = '';
     for (let p = 0; p < 20; p++) {
       const q = c ? `?cursor=${encodeURIComponent(c)}` : '';
@@ -160,6 +219,7 @@ export async function fetchVippsPayouts(fields, start, end, fetchImpl = fetch, n
       if (!r.ok) throw new HttpError(400, `Vipps report failed for ${day} (HTTP ${r.status}).`);
       if (r.data?.tryLater) openDates += 1;
       for (const row of Array.isArray(r.data?.items) ? r.data.items : []) {
+        dayItems.push(row);
         // payout-scheduled lowers the ledger balance, so its amount is negative (minor units).
         if (row.entryType === 'payout-scheduled' && Number.isInteger(row.amount) && row.amount < 0) {
           payouts.push({
@@ -184,11 +244,14 @@ export async function fetchVippsPayouts(fields, start, end, fetchImpl = fetch, n
     }
   }));
   payouts.sort((a, b) => a.date.localeCompare(b.date));
-  return { payouts, openDates, calls: budget.calls };
+  const settlements = vippsSettlements(selected.map((l) => ({ ledgerId: l.ledgerId, currency: l.currency, days: daysByLedger.get(l.ledgerId) ?? [] })))
+    .filter((x) => x.date >= start && x.date < end)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return { payouts, settlements, openDates, calls: budget.calls };
 }
 
 /**
- * @returns {{ payouts: import('../../lib/reconcile.js').PayoutItem[], bankTx: import('../../lib/reconcile.js').BankTx[], month: string, currency: string }}
+ * @returns {{ payouts: import('../../lib/reconcile.js').PayoutItem[], bankTx: import('../../lib/reconcile.js').BankTx[], month: string, currency: string, settlements: import('../../lib/settlement-voucher.js').Settlement[] }}
  */
 function sampleData() {
   const month = '2026-10';
@@ -204,11 +267,20 @@ function sampleData() {
     { id: 9001, amount: 14820.0, currencyCode: 'NOK', transactionDate: '2026-10-07', description: `Utbetaling ${prefix}-2610-001`, paymentReference: `${prefix}-2610-001` },
     { id: 9002, amount: 9645.0, currencyCode: 'NOK', transactionDate: '2026-10-16', description: `${prefix} oppgjør`, paymentReference: null },
   ];
-  return { payouts, bankTx, month, currency: 'NOK' };
+  const settlements = vippsSettlements([{ ledgerId: '453243', currency: 'NOK', days: [
+    { day: '2026-10-05', items: [
+      { entryType: 'capture', amount: 1000000, balanceBefore: 0, balanceAfter: 1000000, currency: 'NOK', ledgerDate: '2026-10-05', pspReference: 'a' },
+      { entryType: 'capture', amount: 520000, balanceBefore: 1000000, balanceAfter: 1520000, currency: 'NOK', ledgerDate: '2026-10-05', pspReference: 'b' },
+      { entryType: 'refund', amount: -12000, balanceBefore: 1520000, balanceAfter: 1508000, currency: 'NOK', ledgerDate: '2026-10-05', pspReference: 'c' },
+      { entryType: 'fees-retained', amount: -26000, balanceBefore: 1508000, balanceAfter: 1482000, currency: 'NOK', ledgerDate: '2026-10-05', pspReference: 'd' },
+      { entryType: 'payout-scheduled', amount: -1482000, balanceBefore: 1482000, balanceAfter: 0, currency: 'NOK', ledgerDate: '2026-10-05', pspReference: '453243-2000001', reference: `${prefix}-2610-001` },
+    ] },
+  ] }]);
+  return { payouts, bankTx, month, currency: 'NOK', settlements };
 }
 
 /**
- * @param {{ rows: import('../../lib/reconcile.js').ReconcileRow[], month: string, currency: string, excluded: number, bankCount: number, isSample?: boolean }} state
+ * @param {{ rows: import('../../lib/reconcile.js').ReconcileRow[], month: string, currency: string, excluded: number, bankCount: number, isSample?: boolean , settlements: import('../../lib/settlement-voucher.js').Settlement[], bankId: number }} state
  */
 function renderReviewResults(state) {
   const { rows, month, currency, excluded, bankCount, isSample } = state;
@@ -256,6 +328,7 @@ function renderReviewResults(state) {
           `}
       `,
     })}
+    ${renderSettlementCard({ basePath: '/app/vipps', brand: CFG.brand, settlements: state.settlements, bankId: state.bankId, currency: state.currency, foreignProvider: false, ...(state.isSample ? { isSample: true } : {}) })}
   `;
 }
 
@@ -311,7 +384,11 @@ export async function handle(request, env) {
 
   if (pathname === `${basePath}/sample`) {
     const s = sampleData();
-    return htmlResponse(renderReviewResults({ rows: matchPayouts(s.payouts, s.bankTx), month: s.month, currency: s.currency, excluded: 0, bankCount: s.bankTx.length, isSample: true }));
+    return htmlResponse(renderReviewResults({ rows: matchPayouts(s.payouts, s.bankTx), month: s.month, currency: s.currency, excluded: 0, bankCount: s.bankTx.length, isSample: true, settlements: s.settlements, bankId: 0 }));
+  }
+
+  if (pathname === `${basePath}/settlement-voucher`) {
+    return handleSettlementVoucher(request, env, { brand: CFG.brand, foreignProvider: false });
   }
 
   if (pathname === `${basePath}/export`) {
@@ -337,14 +414,14 @@ export async function handle(request, env) {
         if (!val) throw new HttpError(400, `Enter ${f.label}.`);
         fields[f.key] = val;
       }
-      const [{ payouts: fetched, openDates }, bankTx] = await Promise.all([
+      const [{ payouts: fetched, settlements, openDates }, bankTx] = await Promise.all([
         fetchVippsPayouts(fields, bounds.start, bounds.end),
         bankId > 0 ? loadPendingBankTransactions(env, session, bankId, bounds.month) : Promise.resolve([]),
       ]);
       const matching = fetched.filter((p) => p.currency === company.currencyCode).sort((a, b) => b.date.localeCompare(a.date));
       const rows = matchPayouts(matching, bankTx);
       const note = openDates > 0 ? reaiCallout({ tone: 'info', body: `${openDates === 1 ? 'One ledger date is' : 'Some ledger dates are'} still open in Vipps MobilePay, so a payout for that date may not be listed yet.` }) : '';
-      return htmlResponse(html`${note}${renderReviewResults({ rows, month: bounds.month, currency: company.currencyCode, excluded: fetched.length - matching.length, bankCount: bankTx.length })}`);
+      return htmlResponse(html`${note}${renderReviewResults({ rows, month: bounds.month, currency: company.currencyCode, excluded: fetched.length - matching.length, bankCount: bankTx.length, settlements, bankId })}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Review failed.';
       return htmlResponse(reaiCallout({ tone: 'danger', title: `Could not review ${CFG.brand}`, body: msg }));

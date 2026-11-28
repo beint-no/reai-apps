@@ -55,6 +55,13 @@ None booked. Docs suggest PayPal balance `1580`, PayPal fees `7770`, bank `1920`
   reference when the bank text contains it.
 - Only withdrawals in the company currency are listed.
 
+## Settlement voucher (not offered)
+
+Checked 2026-11-28: Transaction Search has no field that ties transactions to a withdrawal, manual
+withdrawals (T0403) can be any part of the balance, `ending_balance` is blanked when the currency or status
+filters this app needs are sent, and holds/releases in `balance_affecting_records_only` are not documented.
+There is no per-settlement gross and fee, so the app stays read only.
+
 ## Rules
 
 - Use only documented endpoints, auth, parameters and fields; prefer the newest API version and server-side filtering and paging.

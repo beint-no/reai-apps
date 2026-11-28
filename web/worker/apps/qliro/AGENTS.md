@@ -37,6 +37,13 @@ Each batch becomes one payout row: amount `TotalAmount` in minor units, fee `|To
 - Whether `TotalAmount` is net of `TotalFeeAmount` is not stated; the app treats `TotalAmount` as the transferred amount.
 - `CurrencyCode` filtering is done by Qliro; the app still drops other currencies locally as a guard.
 
+## Settlement voucher (not offered)
+
+Checked 2026-11-28 against the archived Admin API v2 spec: `GetSettlementsByBatchId` gives per-row `Amount`
+with `Action` Debit/Credit and `Type` Transaction/Fee/Chargeback, but the docs do not say whether amounts are
+signed, which direction Debit means, or whether `TotalAmount` is net of `TotalFeeAmount`, and there is no
+example response. A balanced voucher cannot be built from documented data, so the app stays read only.
+
 ## Rules
 
 - Use only documented endpoints, auth, parameters and fields; prefer the newest API version and server-side filtering and paging.

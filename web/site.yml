@@ -267,6 +267,20 @@ endpoints:
   - /app/upsales/
   - /app/viatracks/
   - /app/webcrm/
+  - /app/contracting/
+  - /app/hiiretail/
+  - /app/infosoft/
+  - /app/kustom/
+  - /app/nexudus/
+  - /app/odoo/
+  - /app/officernd/
+  - /app/opera-cloud/
+  - /app/prodsys/
+  - /app/restolution/
+  - /app/sendregning/
+  - /app/servicebridge/
+  - /app/telaris/
+  - /app/younium/
 languages:
   - code: nb
     locale: nb-NO

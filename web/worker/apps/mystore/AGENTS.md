@@ -2,8 +2,9 @@
 
 Route `/app/mystore/`. Docs pages: `web/content/{nb,en}/web-apps/mystore/index.md`.
 
-Creates missing Mystore products in ReAI by SKU and stages Mystore orders from a chosen date as ReAI orders with one
-line per product, shipping or fee and the VAT rate from Mystore.
+Creates missing Mystore products in ReAI by SKU, stages orders paid by an invoice payment method as ReAI orders with one
+line per product, shipping or fee and the VAT rate from Mystore, and books orders paid at checkout as one balanced
+review voucher per Oslo day.
 
 ## Vendor API
 
@@ -27,6 +28,7 @@ scopes `products:read` and `orders:read`. Headers: `Authorization: Bearer`, `Acc
 - Rate limit: 120 requests per minute per token.
 
 Subrequest budget: scan = 2 to 14 Mystore calls + ReAI product and customer pages. Create product = 2. Stage order = 3.
+Book day = 3 (`GET /api/vat-codes`, `GET /api/vouchers` one page, `POST /api/manual-vouchers`).
 
 ## ReAI API
 
@@ -36,6 +38,9 @@ Contract: https://app.reai.no/openapi/public.
 - `GET /api/customers` (all pages per scan)
 - `GET /api/orders?externalReference=mystore-<id>&status=all&pageSize=1`, `GET /api/vat-codes?usage=customer_invoice`,
   `POST /api/orders`
+- Day voucher: `GET /api/vat-codes` (codes must be `vat_inclusive` output codes at the rate), `GET /api/vouchers?startDate&endDate&includeReversed=true`
+  (duplicate check on description prefix `Mystore sales <date>`), `POST /api/manual-vouchers` with `reviewReason`, rows
+  from `pairVoucherRows`
 
 ## Mapping
 
@@ -44,6 +49,14 @@ Product: `sku`, `name.no` (or first translation), `price` → variant `sellingPr
 `tax_rate`); `ot_total` must match the lines within 1 NOK. Each line gets the ReAI output VAT code for its rate.
 Customer matched by email or name. External reference `mystore-<id>`.
 
+Payment rule: order attributes `payment_method` (display name) and `payment_module` (module code, docs examples
+`cod`, `redigerbar`) are documented on orders; there is no payment status field. An order is an invoice order when either
+contains one of the user's comma separated words (default `faktura, invoice`) or both are blank; an empty word list makes
+every order an invoice order (previous behaviour). Other orders are paid at checkout: per completed day (date before
+today in Europe/Oslo) debit the clearing account (default 1580, code 0) per payment method with `ot_total`, credit gross
+sales per rate (25% 3000/code 3, 15% 3010/31, 12% 3020/33, 0% 3100/5), and the difference to 7790. Credited and
+cancelled orders are left out; any other order problem (total mismatch, non-NOK, unknown VAT rate) blocks the day.
+
 ## Caveats
 
 - Product `price` is taken as excluding VAT (osCommerce style; not stated for products).
@@ -51,6 +64,10 @@ Customer matched by email or name. External reference `mystore-<id>`.
 - Orders with a `credit_note` or a status name like Kansellert or Returnert (names are shop configurable) are shown
   but not offered. Non-NOK orders are not offered.
 - The help centre and PHP client now carry the Acendy name; mystore.no still sells under Mystore.
+- Payment module codes beyond the docs examples are shop specific; `GET /payment` lists them but needs `store:read`,
+  which the token does not have, so the rule matches words in the name or module instead.
+- An order cancelled or credited after its day was booked is not reversed; correct it in ReAI.
+- Changing the payment word list between scans can stage an order that is already in a day voucher; keep it stable.
 
 ## Rules
 

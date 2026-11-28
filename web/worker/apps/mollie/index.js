@@ -12,6 +12,7 @@ import {
   matchPayouts,
   monthBounds,
 } from '../../lib/reconcile.js';
+import { handleSettlementVoucher, makeSettlement, renderSettlementCard } from '../../lib/settlement-voucher.js';
 import { appShell, reaiBadge, reaiCallout, reaiCard, reaiMetric } from '../../lib/ui.js';
 
 /** @typedef {import('../../lib/reconcile.js').PayoutItem} PayoutItem */
@@ -21,13 +22,71 @@ import { appShell, reaiBadge, reaiCallout, reaiCard, reaiMetric } from '../../li
 const SLUG = 'mollie';
 const BRAND = 'Mollie';
 const TITLE = 'Mollie Settlement Reconcile';
-const LEAD = 'Compare Mollie settlements paid out in one month with pending ReAI bank transactions and export a reconciliation CSV with payment volume and Mollie costs.';
+const LEAD = 'Compare Mollie settlements paid out in one month with pending ReAI bank transactions, export a reconciliation CSV and optionally book each settlement as a review voucher with payments, refunds and Mollie costs.';
 const BASE = `/app/${SLUG}`;
 
 const MOLLIE_API = 'https://api.mollie.com/v2';
 const PAGE_LIMIT = 250;
 const MAX_PAGES = 4;
 const OSLO_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Oslo', year: 'numeric', month: '2-digit', day: '2-digit' });
+/** Settlement detail reads per review (GET /v2/settlements/{id}); later settlements are listed but not bookable. */
+const MAX_DETAILS = 25;
+
+/** @param {unknown} amount Mollie amount object; value as a decimal string with up to four decimals @returns {number} ten-thousandths */
+function tenThousandths(amount) {
+  const a = /** @type {{ value?: unknown } | null} */ (amount && typeof amount === 'object' ? amount : null);
+  const m = String(a?.value ?? '').trim().match(/^([+-]?)([0-9]+)(?:\.([0-9]{0,4}))?$/);
+  if (!m) return 0;
+  const v = Number(m[2]) * 10000 + Number((m[3] ?? '').padEnd(4, '0'));
+  return m[1] === '-' ? -v : v;
+}
+
+/**
+ * Settlement voucher parts from `periods.<year>.<month>.revenue[]` (amountGross, refunds and chargebacks
+ * negative) and `.costs[]` (the fees withheld, amountGross including amountVat). Mollie rounds each
+ * deduction and settles the difference on its invoice (get-settlement docs), so up to one øre per cost
+ * line is booked as rounding; a larger difference makes the settlement not bookable.
+ * @param {any} s Mollie settlement object with periods
+ * @param {string} paidOn
+ * @returns {import('../../lib/settlement-voucher.js').Settlement}
+ */
+export function mollieSettlement(s, paidOn) {
+  /** @type {Record<string, { kind: import('../../lib/settlement-voucher.js').SettlementKind, label: string, v: number, vat: number }>} */
+  const acc = {};
+  /** @param {import('../../lib/settlement-voucher.js').SettlementKind} kind @param {string} label @param {number} v @param {number} [vat] */
+  const add = (kind, label, v, vat = 0) => {
+    const k = `${kind}|${label}`;
+    const prev = acc[k] ?? (acc[k] = { kind, label, v: 0, vat: 0 });
+    prev.v += v;
+    prev.vat += vat;
+  };
+  let costLines = 0;
+  for (const year of Object.values(s?.periods && typeof s.periods === 'object' ? s.periods : {})) {
+    for (const month of Object.values(year && typeof year === 'object' ? year : {})) {
+      const p = /** @type {any} */ (month);
+      for (const r of Array.isArray(p?.revenue) ? p.revenue : []) {
+        const method = String(r?.method ?? '');
+        const v = tenThousandths(r?.amountGross);
+        if (method === 'refund') add('refunds', 'Refunds', v);
+        else if (method === 'chargeback') add('chargebacks', 'Chargebacks', v);
+        else if (method === 'rollingreserve') add('balance', 'Rolling reserve', v);
+        else if (['kickback', 'shiftedfee', 'applicationfee', 'authorizationreversal'].includes(method)) add('other', String(r?.description ?? method).slice(0, 60), v);
+        else add('sales', 'Payments', v);
+      }
+      for (const c of Array.isArray(p?.costs) ? p.costs : []) {
+        costLines += Math.max(1, Number(c?.count) || 0);
+        add('fees', 'Mollie costs', -tenThousandths(c?.amountGross), -tenThousandths(c?.amountVat));
+      }
+    }
+  }
+  /** @type {import('../../lib/settlement-voucher.js').SettlementPart[]} */
+  const parts = Object.values(acc).map((x) => ({ kind: x.kind, label: x.label, minor: Math.round(x.v / 100), ...(x.vat ? { vatMinor: Math.round(x.vat / 100) } : {}) }));
+  const net = Math.round(tenThousandths(s?.amount) / 100);
+  const diff = net - parts.reduce((t, x) => t + x.minor, 0);
+  if (diff !== 0 && parts.length > 0 && Math.abs(diff) <= costLines) parts.push({ kind: 'fees', label: 'Rounding settled on the Mollie invoice', minor: diff });
+  const id = String(s?.id ?? '');
+  return makeSettlement({ id: `mollie-${id}`, date: paidOn, currency: String(s?.amount?.currency ?? ''), reference: String(s?.reference ?? '').trim() || id, netMinor: net, parts });
+}
 
 /** @param {unknown} amount Mollie amount object { currency, value } */
 function minorOf(amount) {
@@ -58,7 +117,7 @@ function sumPeriods(periods, key, field) {
  * - https://docs.mollie.com/reference/pagination.md (_links.next)
  * @param {Record<string, string>} creds `token`, `month` (YYYY-MM), `currency`
  * @param {import('../../lib/api-http.js').FetchLike} [fetchImpl]
- * @returns {Promise<PayoutItem[]>}
+ * @returns {Promise<{ payouts: PayoutItem[], settlements: import('../../lib/settlement-voucher.js').Settlement[] }>}
  */
 export async function fetchApi(creds, fetchImpl = fetch) {
   const token = (creds.token ?? '').trim();
@@ -71,6 +130,8 @@ export async function fetchApi(creds, fetchImpl = fetch) {
   /** @type {PayoutItem[]} */
   const payouts = [];
   /** @type {Set<string>} */ const seen = new Set();
+  /** @type {Array<{ s: any, paidOn: string }>} */
+  const paid = [];
   for (const [year, month] of [prev, [Number(y), Number(m)]]) {
     let url = `${MOLLIE_API}/settlements?${new URLSearchParams({ year: String(year), month: String(month), currencies: currency, limit: String(PAGE_LIMIT) })}`;
     for (let page = 1; page <= MAX_PAGES; page++) {
@@ -84,6 +145,7 @@ export async function fetchApi(creds, fetchImpl = fetch) {
         const amountMinor = minorOf(s.amount);
         if (amountMinor <= 0) continue;
         seen.add(id);
+        paid.push({ s, paidOn });
         const volume = sumPeriods(s.periods, 'revenue', 'amountGross');
         const costs = sumPeriods(s.periods, 'costs', 'amountGross');
         payouts.push({
@@ -102,12 +164,36 @@ export async function fetchApi(creds, fetchImpl = fetch) {
       url = next;
     }
   }
-  return payouts;
+  // The list example shows empty periods; GET /v2/settlements/{id} returns them (https://docs.mollie.com/reference/get-settlement.md).
+  const headers = { authorization: `Bearer ${token}`, accept: 'application/hal+json' };
+  /** @type {import('../../lib/settlement-voucher.js').Settlement[]} */
+  const settlements = [];
+  for (let i = 0; i < paid.length; i += 4) {
+    const batch = paid.slice(i, i + 4);
+    settlements.push(...await Promise.all(batch.map(async ({ s, paidOn }, k) => {
+      const hasPeriods = s.periods && typeof s.periods === 'object' && Object.keys(s.periods).length > 0;
+      if (hasPeriods) return mollieSettlement(s, paidOn);
+      if (i + k >= MAX_DETAILS || !/^stl_[A-Za-z0-9]+$/.test(String(s.id))) {
+        return { ...mollieSettlement({ ...s, periods: {} }, paidOn), note: 'Details not loaded: too many settlements in one review.' };
+      }
+      return mollieSettlement(await fetchJson(`${MOLLIE_API}/settlements/${s.id}`, { headers }, BRAND, fetchImpl), paidOn);
+    })));
+  }
+  return { payouts, settlements };
 }
 
-/** @returns {{ payouts: PayoutItem[], bankTx: BankTx[], month: string, currency: string }} */
+/** @returns {{ payouts: PayoutItem[], bankTx: BankTx[], month: string, currency: string, settlements: import('../../lib/settlement-voucher.js').Settlement[] }} */
 function sampleData() {
+  /** @param {string} value */
+  const nok = (value) => ({ currency: 'NOK', value });
   return {
+    settlements: [mollieSettlement({
+      id: 'stl_jDk30akdN', reference: '1234567.2610.01', status: 'paidout', amount: nok('18420.50'),
+      periods: { 2026: { 10: {
+        revenue: [{ method: 'vipps', description: 'Vipps', count: 120, amountGross: nok('18935.0000') }, { method: 'refund', description: 'Refunds Vipps', count: 2, amountGross: nok('-200.0000') }],
+        costs: [{ method: 'vipps', description: 'Vipps', count: 120, amountNet: nok('314.4976'), amountVat: null, amountGross: nok('314.4976') }],
+      } } },
+    }, '2026-10-06')],
     month: '2026-10',
     currency: 'NOK',
     payouts: [
@@ -121,7 +207,7 @@ function sampleData() {
 }
 
 /**
- * @param {{ rows: ReconcileRow[], month: string, currency: string, bankCount: number, isSample?: boolean }} state
+ * @param {{ rows: ReconcileRow[], month: string, currency: string, bankCount: number, isSample?: boolean, settlements: import('../../lib/settlement-voucher.js').Settlement[], bankId: number }} state
  */
 function renderReview(state) {
   const { rows, month, currency, bankCount } = state;
@@ -132,7 +218,7 @@ function renderReview(state) {
     ['provider', 'reference', 'payout_date', 'payout_amount', 'fees', 'currency', 'match_status', 'reai_bank_transaction_id', 'detail'],
     ...rows.map((r) => [BRAND, r.payout.reference, r.payout.date, (r.payout.amountMinor / 100).toFixed(2), ((r.payout.feeMinor ?? 0) / 100).toFixed(2), r.payout.currency, r.status, r.match ? String(r.match.id) : '', r.payout.detail]),
   ];
-  return reaiCard({
+  return html`${reaiCard({
     eyebrow: 'RECONCILIATION PREVIEW',
     title: `${BRAND} · ${month}`,
     badge: state.isSample
@@ -165,7 +251,8 @@ function renderReview(state) {
           </form>
         `}
     `,
-  });
+  })}
+  ${renderSettlementCard({ basePath: BASE, brand: BRAND, settlements: state.settlements, bankId: state.bankId, currency, foreignProvider: true, ...(state.isSample ? { isSample: true } : {}) })}`;
 }
 
 /**
@@ -218,7 +305,11 @@ export async function handle(request, env) {
 
   if (pathname === `${BASE}/sample`) {
     const s = sampleData();
-    return htmlResponse(renderReview({ rows: matchPayouts(s.payouts, s.bankTx), month: s.month, currency: s.currency, bankCount: s.bankTx.length, isSample: true }));
+    return htmlResponse(renderReview({ rows: matchPayouts(s.payouts, s.bankTx), month: s.month, currency: s.currency, bankCount: s.bankTx.length, isSample: true, settlements: s.settlements, bankId: 0 }));
+  }
+
+  if (pathname === `${BASE}/settlement-voucher`) {
+    return handleSettlementVoucher(request, env, { brand: BRAND, foreignProvider: true });
   }
 
   if (pathname === `${BASE}/export`) {
@@ -241,8 +332,9 @@ export async function handle(request, env) {
         fetchApi({ token: String(form.get('token') ?? ''), month, currency: company.currencyCode }),
         bankId > 0 ? loadPendingBankTransactions(env, session, bankId, bounds.month) : Promise.resolve([]),
       ]);
-      const matching = fetched.filter((p) => p.currency === company.currencyCode).sort((a, b) => b.date.localeCompare(a.date));
-      return htmlResponse(renderReview({ rows: matchPayouts(matching, bankTx), month: bounds.month, currency: company.currencyCode, bankCount: bankTx.length }));
+      const matching = fetched.payouts.filter((p) => p.currency === company.currencyCode).sort((a, b) => b.date.localeCompare(a.date));
+      const settlements = fetched.settlements.sort((a, b) => a.date.localeCompare(b.date));
+      return htmlResponse(renderReview({ rows: matchPayouts(matching, bankTx), month: bounds.month, currency: company.currencyCode, bankCount: bankTx.length, settlements, bankId }));
     } catch (err) {
       return htmlResponse(reaiCallout({ tone: 'danger', title: `Could not review ${BRAND}`, body: err instanceof Error ? err.message : 'Review failed.' }));
     }

@@ -2,19 +2,19 @@
 title: Integrasjon mellom Vipps og regnskap
 seoTitle: "Integrasjon mellom Vipps og ReAI: avstemming av utbetalinger"
 description: Avstem Vipps-utbetalinger mot bank i ReAI helt gratis. Komplett guide til hvordan brutto salg, Vipps-gebyrer og netto utbetalinger bokføres riktig.
-summary: Match utbetalinger fra Vipps mot banktransaksjoner i ReAI og last ned ferdig avstemmingsrapport i CSV.
+summary: Match utbetalinger fra Vipps mot banktransaksjoner i ReAI, last ned avstemmingsrapport i CSV og bokfør hver utbetaling som bilag.
 industry: payments
 webAppUrl: /app/vipps/
 sourcePath: web/worker/apps/vipps/
 highlights:
   - "Henter planlagte utbetalinger fra Vipps Report API for én måned"
   - "Matcher utbetalingene mot uavstemte banktransaksjoner i ReAI (±8 dager)"
-  - "Lager en CSV-rapport som dokumentasjon til månedsavslutningen"
+  - "Bokfører hver utbetaling som bilag til kontroll, med sperre mot dobbel føring"
 ---
 
 ## Hvordan Vipps fungerer i regnskapet
 
-Vipps MobilePay utbetaler ofte nettobeløpet etter gebyrer, eller samler flere dagers salg i én utbetaling. Integrasjonen henter de planlagte utbetalingene for én måned fra Report API og matcher dem mot uavstemte banktransaksjoner i ReAI på beløp, dato og referanse. Ingenting bokføres.
+Vipps MobilePay utbetaler ofte nettobeløpet etter gebyrer, eller samler flere dagers salg i én utbetaling. Integrasjonen henter de planlagte utbetalingene for én måned fra Report API og matcher dem mot uavstemte banktransaksjoner i ReAI på beløp, dato og referanse.
 
 | Postering | Typisk konto | Hva som kontrolleres |
 | --- | --- | --- |
@@ -22,6 +22,19 @@ Vipps MobilePay utbetaler ofte nettobeløpet etter gebyrer, eller samler flere d
 | Mellomregning Vipps | `1580` | Tidsforskjell mellom salg og utbetaling |
 | Vipps-gebyrer | `7770` (MVA-kode `0`) | Finansiell tjeneste uten MVA |
 | Innbetaling bank | `1920` | Avstemmes mot utbetalingen fra Vipps |
+
+## Bokfør hver utbetaling som bilag
+
+Velger du bankkontoen i ReAI, kan du bokføre hver utbetaling som et eget bilag til kontroll. En utbetaling dekker en eller flere hele bokføringsdager. Bilaget tar med innbetalinger, refusjoner og gebyrer fra disse dagene, og saldoen som eventuelt blir stående hos Vipps. Bilaget lages bare når tallene går opp mot utbetalt beløp, og et oppgjør som allerede er bokført, hoppes over.
+
+| Linje | Konto i ReAI |
+| --- | --- |
+| Netto utbetaling | Bankkontoen du velger |
+| Innbetalinger fra kunder og refusjoner | `1580`, eller mellomregningskontoen du velger |
+| Gebyrer til Vipps | `7770`, eller kostnadskontoen du velger |
+| Tilbakeføringer og andre justeringer | Mellomregningskontoen, eller en egen konto |
+
+Gebyrene fra Vipps er en finansiell tjeneste uten MVA og får MVA-kode `0`. Gebyrer som faktureres for seg, fører du fra fakturaen.
 
 ## Slik kommer du i gang
 
