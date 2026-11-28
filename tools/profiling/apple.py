@@ -32,15 +32,14 @@ def profile(app, destination, template):
     swift_version = output(swift, '--version')
     if not re.search(r'Swift version ' + re.escape(version) + r'(?:[ .]|$)', swift_version):
         raise ValueError(f'Swift {version} is required; set SWIFT_BIN')
-    app_id = 'product-labels' if app == 'labels' else 'import'
-    target = 'ReAIProductLabels' if app == 'labels' else 'ReAIImport'
+    app_id = 'product-labels'
     original = ROOT / 'apple' / app_id
     package = destination / 'fixture'
     sources = package / 'Sources' / 'ReAIProfile'
     sources.mkdir(parents=True)
-    entry = 'LabelsApp.swift' if app == 'labels' else 'ImportApp.swift'
-    view = 'struct LabelsView:' if app == 'labels' else 'struct ImportView:'
-    for source in (original / 'Sources' / target).glob('*.swift'):
+    entry = 'LabelsApp.swift'
+    view = 'struct LabelsView:'
+    for source in (original / 'Sources' / 'ReAIProductLabels').glob('*.swift'):
         if source.name.endswith('Updater.swift'):
             continue
         text = source.read_text()
@@ -50,10 +49,9 @@ def profile(app, destination, template):
         (sources / source.name).write_text(text)
     shutil.copy2(ROOT / 'tools/profiling' / f'{app.title()}Profile.swift', sources / 'ProfileApp.swift')
     lock = json.loads((original / 'Package.resolved').read_text())
-    identity = 'swift-subprocess' if app == 'labels' else 'zipfoundation'
-    pin = next(pin for pin in lock['pins'] if pin['identity'] == identity)
+    pin = next(pin for pin in lock['pins'] if pin['identity'] == 'swift-subprocess')
     dependency = f'.package(url: "{pin["location"]}", exact: "{pin["state"]["version"]}")'
-    product = '.product(name: "Subprocess", package: "swift-subprocess")' if app == 'labels' else '.product(name: "ZIPFoundation", package: "ZIPFoundation")'
+    product = '.product(name: "Subprocess", package: "swift-subprocess")'
     (package / 'Package.swift').write_text(f'''// swift-tools-version: 6.4
 import PackageDescription
 let package = Package(name: "ReAIProfile", platforms: [.macOS(.v15)],
@@ -97,8 +95,7 @@ let package = Package(name: "ReAIProfile", platforms: [.macOS(.v15)],
                 continue
             if 'workload' in result:
                 results.append(result)
-    expected = 6 if app == 'labels' else 1
-    if len(results) != expected:
+    if len(results) != 6:
         raise RuntimeError('Synthetic workload did not finish; inspect workload.jsonl before using this recording')
     (destination / 'results.json').write_text(json.dumps(results, indent=2) + '\n')
     run('xcrun', 'xctrace', 'export', '--input', destination / 'profile.trace', '--toc',

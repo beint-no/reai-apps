@@ -2,7 +2,7 @@
 
 Profile optimized code with a repeatable synthetic workload before changing it. Keep the input, machine, toolchain and profiler settings the same for a before/after comparison. Record several runs; report allocations, CPU time and wall time separately. A synthetic result does not establish an improvement over a real network or printer.
 
-These tools are manual developer commands, not CI jobs or performance gates. They do not contact ReAI, load Keychain credentials, read customer journals or submit print jobs. The Apple fixtures copy the actual views/models into a temporary app with a replacement entry point. They never call the production startup, authorization, import or print actions, and disable user input. Labels state is injected into the private output directory. The labels fixture does perform read-only printer discovery.
+These tools are manual developer commands, not CI jobs or performance gates. They do not contact ReAI, load Keychain credentials, read customer journals or submit print jobs. The Apple fixture copies the actual Product Labels views/models into a temporary app with a replacement entry point. It never calls the production startup, authorization or print actions, and disables user input. Labels state is injected into the private output directory. The fixture does perform read-only printer discovery.
 
 Keep all generated source, state, PDFs, logs and `.trace` bundles outside the checkout. They can contain machine identifiers, local paths or printer details. Do not upload real customer traces to PRs. Output directories must be new; the commands do not overwrite an earlier recording.
 
@@ -20,15 +20,13 @@ Run from the repository root, **one recording at a time**, on an otherwise quiet
 
 ```sh
 uv run --script tools/profiling/apple.py labels --output /tmp/reai-labels-before --template SwiftUI
-uv run --script tools/profiling/apple.py import --output /tmp/reai-import-before --template SwiftUI
 ```
 
-The helper builds Release with debug symbols, packages an ad-hoc fixture app and records at most 30 seconds. It retains source and dSYM files so Instruments can resolve app frames. The fixtures run automatically and quit; do not sign in or interact with them.
+The helper builds Release with debug symbols, packages an ad-hoc fixture app and records at most 30 seconds. It retains source and dSYM files so Instruments can resolve app frames. The fixture runs automatically and quits; do not sign in or interact with them.
 
 | Fixture | Work performed | What to inspect |
 | --- | --- | --- |
 | `labels` | Real Product Labels view with 1,000 synthetic items; 20 preview changes; five 1,000-page price PDFs; one printer discovery | Main-thread work, renderer/formatter costs, UI invalidation, blocking subprocess waits |
-| `import` | Real Import review table with 10,000 synthetic rows; excludes 40 rows locally, 100 ms apart | Table updates, counts/filtering, main-thread work; no records are created |
 
 Each output directory contains `metadata.json` (commit, dirty state, toolchain and dependency), `results.json` (workload timings), `workload.jsonl` (stdout plus system diagnostics), `toc.xml`, the fixture source/app/dSYM and `profile.trace`. A missing workload result fails the helper: do not treat a timeout or failed launch as a successful profile.
 
@@ -67,9 +65,9 @@ Install the SDK pinned in `windows/global.json`. Run this from the repository ro
 uv run --script tools/profiling/runtime_async.py --output /tmp/reai-runtime-async-before
 ```
 
-Set `DOTNET_BIN` to a specific `dotnet` executable if it is not on PATH. The helper runs .NET from `windows/` so the SDK pin applies. It builds both Core libraries and the harness separately with `runtime-async=off` and `runtime-async=on`, keeping all build artifacts outside the checkout.
+Set `DOTNET_BIN` to a specific `dotnet` executable if it is not on PATH. The helper runs .NET from `windows/` so the SDK pin applies. It builds the Time Tracker Core library and the harness separately with `runtime-async=off` and `runtime-async=on`, keeping all build artifacts outside the checkout.
 
-The harness calls the actual Import and Time Tracker `Account` methods through a fake HTTP handler and validates the returned synthetic account. There are no sockets, tokens or state files from a real account. Each measured iteration makes **two** client calls. `completed` measures an immediately completed handler; `yield` inserts a suspension. Both are CPU/allocation experiments, not a model of Internet latency.
+The harness calls the actual Time Tracker `Account` method through a fake HTTP handler and validates the returned synthetic account. There are no sockets, tokens or state files from a real account. Each measured iteration makes one client call. `completed` measures an immediately completed handler; `yield` inserts a suspension. Both are CPU/allocation experiments, not a model of Internet latency.
 
 For each mode, the default is five paired runs of 100,000 iterations, alternating which variant runs first. Every process warms the JIT before measurement. Build time is excluded. `stateMachines` must be `true` for the baseline and `false` for runtime async; otherwise the helper rejects the comparison. It saves raw samples, medians and environment metadata as JSON.
 
@@ -80,10 +78,10 @@ Compare `bytesPerIteration`, `cpuMs` and `elapsedMs`, including the spread of in
 Apple M5 Max, arm64, macOS 27.2; Swift 6.4.2 / Instruments 27.2; .NET SDK 11.0.100 and runtime 11.0.0. These are observations, not performance thresholds.
 
 - Product Labels generated a 1,000-page synthetic price PDF in approximately **0.13–0.14 seconds** per repetition. There was no evidence here to justify a renderer cache or threading rewrite.
-- Import's 10,000-row review fixture completed its 40 local exclusions. Its reported duration includes the intentional pauses; it is not a per-update latency measurement.
+- Import's 10,000-row review fixture (Import has since been removed) completed its 40 local exclusions. Its reported duration includes the intentional pauses; it is not a per-update latency measurement.
 - Both SwiftUI recordings contained CPU samples but no SwiftUI update events, so no view-invalidation optimization was made.
 
-The first runtime-async comparison used five alternating pairs, 100,000 iterations per sample:
+The first runtime-async comparison used five alternating pairs, 100,000 iterations per sample. Each iteration then called both the Import and Time Tracker clients, so these per-iteration numbers are not comparable with the current one-call harness:
 
 | Fake handler | Compiler async: bytes / iteration | Runtime async: bytes / iteration | Median wall time, compiler / runtime |
 | --- | ---: | ---: | ---: |
