@@ -32,7 +32,9 @@ if not args.offline:
             break
         page += 1
 destination = root / 'dist' / 'site'
-destination.mkdir(parents=True, exist_ok=True)
+# Start empty so feeds or pages from an earlier build cannot outlive their release.
+shutil.rmtree(destination, ignore_errors=True)
+destination.mkdir(parents=True)
 source = (root / 'site' / 'index.html').read_text()
 for app_id, app in apps.items():
     if app.get('platform') == 'web':
