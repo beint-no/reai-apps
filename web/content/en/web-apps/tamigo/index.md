@@ -7,14 +7,14 @@ industry: operations
 webAppUrl: /app/tamigo/
 sourcePath: web/worker/apps/tamigo/
 highlights:
-  - "Reads worked hours through the Tamigo API with an application key"
+  - "Reads worked hours through Tamigo API v2 with an application key"
   - "Shows employee, department and shift time before anything is posted"
   - "Posts each shift as a timesheet entry for the chosen ReAI employee and project"
 ---
 
 ## What moves into ReAI
 
-The integration reads the shifts in the Tamigo timesheet for all departments within the chosen period, at most 93 days at a time. Shifts without worked hours are left out. You can limit it to one employee by name or Tamigo employee ID. Each line shows date, employee, department, shift time and hours.
+The integration fetches shifts directly from [Tamigo API v2](https://api.tamigo.com/api-docs/index.html?url=/api-docs/swagger.json) for all departments in the chosen period, at most 93 days at a time. Shifts without worked hours are left out. You can filter by employee name, Tamigo employee ID or payroll number. Each line shows date, employee, department, shift time and hours.
 
 You post lines one by one to ReAI Timesheets for the employee and project you choose. To post, limit the fetch to one Tamigo employee. A shift already logged for the same day, hours and comment is skipped.
 

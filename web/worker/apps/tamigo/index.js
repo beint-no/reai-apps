@@ -6,7 +6,7 @@ import { HttpError, errorResponse, requireSameOrigin } from '../../lib/http.js';
 import { reaiAll, reaiRequest } from '../../lib/reai.js';
 import { appShell, reaiBadge, reaiCallout, reaiCard, reaiMetric } from '../../lib/ui.js';
 
-/** @typedef {{ date: string, hours: number, person: string, project: string, comment: string }} HoursRow */
+/** @typedef {{ date: string, hours: number, person: string, personId: string, project: string, comment: string }} HoursRow */
 /** @typedef {{ id: number, name: string }} SimpleOpt */
 
 const SLUG = 'tamigo';
@@ -16,22 +16,24 @@ const TITLE = 'Tamigo Timesheet Sync';
 const EYEBROW = 'RETAIL & SERVICE · SHIFTS';
 const LEAD = 'Fetch worked shift hours from the Tamigo timesheet and post them to ReAI Timesheets for one employee and project.';
 const API_HINT = 'Create an application key in Tamigo under Configuration → Web Services (API) as an administrator. Enter the application name and the key.';
-const API = 'https://api.tamigo.com';
+const API = 'https://api.tamigo.com/v2';
+const API_DOCS = 'https://api.tamigo.com/api-docs/index.html?url=/api-docs/swagger.json';
+const API_HEADERS = { accept: 'application/json', 'accept-language': 'en' };
 const MAX_DAYS = 93;
 
 /** @type {import('../../lib/api-http.js').ApiFieldSpec[]} */
 const API_FIELDS = [
   { name: 'appName', label: 'Application name' },
   { name: 'appKey', label: 'Application key', type: 'password' },
-  { name: 'person', label: 'Tamigo employee name or employee ID (optional)', required: false, placeholder: 'All employees' },
+  { name: 'person', label: 'Tamigo employee name, ID or payroll number (optional)', required: false, placeholder: 'All employees' },
   { name: 'fromDate', label: 'From date', type: 'date', defaultValue: '$MONTH_START' },
   { name: 'toDate', label: 'To date', type: 'date', defaultValue: '$TODAY' },
 ];
 
 /** @type {HoursRow[]} */
 const SAMPLE_ROWS = [
-  { date: '2026-10-12', hours: 7.5, person: 'Kari Nordmann', project: 'Butikk Bergen', comment: '09:00-16:30' },
-  { date: '2026-10-13', hours: 6, person: 'Kari Nordmann', project: 'Butikk Bergen', comment: '10:00-16:00 · Helgeskift' },
+  { date: '2026-10-12', hours: 7.5, person: 'Kari Nordmann', personId: 'sample', project: 'Butikk Bergen', comment: '09:00-16:30' },
+  { date: '2026-10-13', hours: 6, person: 'Kari Nordmann', personId: 'sample', project: 'Butikk Bergen', comment: '10:00-16:00 · Helgeskift' },
 ];
 
 /** @param {string} from @param {string} to */
@@ -53,13 +55,7 @@ function wcfDate(v) {
 }
 
 /**
- * Fetches worked hours from the Tamigo timesheet.
- * Docs: "API Dok. pr. 01.04.2024 - full versjon" (Application Services PDF) at
- * https://tamigono.freshdesk.com/support/solutions/articles/5000867116-api-dok-pr-01-04-2024-full-versjon :
- * POST https://api.tamigo.com/login/application with { Name, Key } returns SessionToken;
- * GET /attendance/CheckInOutOverview/?startDate=yyyy-MM-dd&endDate=yyyy-MM-dd&departmentId=all with header
- * x-tamigo-token returns rows with Date, EmployeeName, WageSystemKey, DepartmentName, ActualShiftHours,
- * ActualShiftText and ActualShiftComment.
+ * Fetches worked hours from the Tamigo v2 attendance overview.
  * @param {Record<string, string>} creds
  * @param {import('../../lib/api-http.js').FetchLike} [fetchImpl]
  * @returns {Promise<HoursRow[]>}
@@ -71,31 +67,32 @@ export async function fetchApi(creds, fetchImpl = fetch) {
   const from = isoDate(creds.fromDate);
   const to = isoDate(creds.toDate);
   assertRange(from, to);
-  const login = await fetchJson(`${API}/login/application`, {
+  const login = await fetchJson(`${API}/Login/Application`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json' },
+    headers: { ...API_HEADERS, 'content-type': 'application/json' },
     body: JSON.stringify({ Name: name, Key: key }),
   }, BRAND, fetchImpl);
   const token = typeof login?.SessionToken === 'string' ? login.SessionToken : '';
   if (!token) throw new HttpError(400, 'Tamigo did not return a session token. Check the application name and key.');
 
   const query = new URLSearchParams({ startDate: from, endDate: to, departmentId: 'all' });
-  const data = await fetchJson(`${API}/attendance/CheckInOutOverview/?${query}`, {
-    headers: { 'x-tamigo-token': token, 'content-type': 'application/json', accept: 'application/json' },
+  const data = await fetchJson(`${API}/Attendance/CheckInOutOverview/?${query}`, {
+    headers: { ...API_HEADERS, 'x-tamigo-token': token },
   }, BRAND, fetchImpl);
-  /** @type {any[]} */ const items = Array.isArray(data) ? data : [];
+  if (!Array.isArray(data)) throw new HttpError(502, 'Tamigo returned an unexpected attendance response.');
   const wanted = (creds.person ?? '').trim().toLowerCase();
-  const rows = items
+  const rows = data
     .map((s) => ({
       date: wcfDate(s.Date),
       hours: Number(num(s.ActualShiftHours).toFixed(2)),
       person: String(s.EmployeeName ?? '').trim() || '—',
+      personId: String(s.EmployeeId ?? '').trim().toLowerCase(),
       key: String(s.WageSystemKey ?? '').trim().toLowerCase(),
       project: String(s.DepartmentName ?? '').trim() || '—',
       comment: [s.ActualShiftText, s.ActualShiftComment].map((x) => String(x ?? '').trim()).filter(Boolean).join(' · ') || 'Tamigo shift',
     }))
-    .filter((r) => r.date && r.hours >= 0.01 && r.hours <= 24 && (!wanted || r.person.toLowerCase().includes(wanted) || r.key === wanted))
-    .map((r) => ({ date: r.date, hours: r.hours, person: r.person, project: r.project, comment: r.comment }));
+    .filter((r) => r.date && r.hours >= 0.01 && r.hours <= 24 && (!wanted || r.person.toLowerCase().includes(wanted) || r.personId === wanted || r.key === wanted))
+    .map(({ key, ...row }) => ({ ...row, personId: row.personId || key || row.person }));
   if (rows.length === 0) throw new HttpError(400, `Tamigo has no worked shifts from ${from} to ${to}${wanted ? ` for "${creds.person}"` : ''}.`);
   return rows;
 }
@@ -104,7 +101,7 @@ export async function fetchApi(creds, fetchImpl = fetch) {
 function renderHours(rows, empId, projId, isSample) {
   const total = rows.reduce((s, r) => s + r.hours, 0);
   // Every row posts to the one ReAI employee chosen above, so rows from several Tamigo employees are not postable.
-  const people = new Set(rows.map((r) => r.person));
+  const people = new Set(rows.map((r) => r.personId));
   const blocked = isSample ? 'Sample only' : people.size > 1 ? 'Filter to one Tamigo employee' : empId <= 0 ? 'Choose a ReAI employee above' : '';
   return reaiCard({
     eyebrow: `${BRAND.toUpperCase()} → REAI TIMESHEETS`,
@@ -156,7 +153,7 @@ export async function handle(request, env) {
       projects = /** @type {SimpleOpt[]} */ (p);
     }
     const body = html`
-      <section class="app-intro"><p class="eyebrow">${EYEBROW}</p><h1>${TITLE}</h1><p class="lead">${LEAD}</p></section>
+      <section class="app-intro"><p class="eyebrow">${EYEBROW}</p><h1>${TITLE}</h1><p class="lead">${LEAD}</p><p><a href="${API_DOCS}">Tamigo API v2 reference (Swagger)</a></p></section>
       <div class="stack">
         ${renderConnectPanel(session, { clientId: `reai-${SLUG}-web`, clientName: `ReAI ${BRAND} (Web)` })}
         ${renderApiFetchCard({ basePath: BASE_PATH, targetId: `${SLUG}-output`, brand: BRAND, hint: API_HINT, fields: API_FIELDS, extraFields: reaiTargetFields(employees, projects), sampleAction: true })}

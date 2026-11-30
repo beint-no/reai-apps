@@ -7,35 +7,26 @@ ReAI employee and project.
 
 ## Vendor docs
 
-Tamigo publishes its API as PDFs attached to help centre articles:
-
-- Reference ("API Dok. pr. 01.04.2024 - full versjon", Application Services PDF, section Attendance Services
-  c) Get Check-in/Check-out Overview):
-  https://tamigono.freshdesk.com/support/solutions/articles/5000867116-api-dok-pr-01-04-2024-full-versjon
-- Auth (Application Services, Introduction and Application Login):
-  https://tamigono.freshdesk.com/support/solutions/articles/5000793304-application-services-
-- Changelog: no changelog; the API folder lists dated articles (newest: Departments endpoint 2025-11-28,
-  Driftskonto 2026-02-27, neither changes the endpoints used):
-  https://tamigono.freshdesk.com/support/solutions/folders/5000296483
+Tamigo maintains the [Swagger API reference](https://api.tamigo.com/api-docs/index.html?url=/api-docs/swagger.json)
+and the [machine-readable specification](https://api.tamigo.com/api-docs/swagger.json).
 
 ## API version
 
-Unversioned REST on `https://api.tamigo.com`; the 01.04.2024 document calls itself the latest at all times.
-No sunset announced.
+REST API v2 on `https://api.tamigo.com/v2`. Live Tamigo data comes through the API only.
 
 ## Auth
 
 Administrator creates an application key under Configuration → Web Services (API). The customer enters the
-application name and key. `POST /login/application` with `{ Name, Key }` returns `SessionToken`, sent as
+application name and key. `POST /v2/Login/Application` with `{ Name, Key }` returns `SessionToken`, sent as
 header `x-tamigo-token`. One login per fetch. Never stored.
 
 ## Endpoints
 
-`GET /attendance/CheckInOutOverview/?startDate=yyyy-MM-dd&endDate=yyyy-MM-dd&departmentId=all`. Returns
-a plain array, no paging. Fields used: `Date` (`/Date(ms+zzzz)/`, read as the local calendar date),
-`ActualShiftHours`, `EmployeeName`, `WageSystemKey`, `DepartmentName`, `ActualShiftText`,
-`ActualShiftComment`. Employee filter (name substring or `WageSystemKey`) is applied locally because the
-endpoint has no employee parameter.
+`GET /v2/Attendance/CheckInOutOverview/?startDate=yyyy-MM-dd&endDate=yyyy-MM-dd&departmentId=all`.
+Returns an array of `EmployeeHoursDetailRow` with no pagination. Fields used are `Date` (read as the local
+calendar date), `ActualShiftHours`, `EmployeeName`, `EmployeeId`, `WageSystemKey`, `DepartmentName`,
+`ActualShiftText` and `ActualShiftComment`. The endpoint filters dates and departments. The app filters
+employees by name, ID or payroll number.
 
 ## Budget
 
@@ -68,4 +59,4 @@ endpoint has no employee parameter.
 - Vouchers use `pairVoucherRows` (`web/worker/lib/voucher-rows.js`) and real VAT codes from `GET /api/vat-codes`; never VAT code 0 plus a manual 2700 line.
 - Update this file when the API version, endpoints or caveats change.
 
-Last verified: 2026-11-28
+Last verified against Swagger: 2026-11-30
