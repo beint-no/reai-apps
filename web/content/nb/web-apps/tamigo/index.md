@@ -7,14 +7,14 @@ industry: operations
 webAppUrl: /app/tamigo/
 sourcePath: web/worker/apps/tamigo/
 highlights:
-  - "Leser arbeidede timer fra Tamigo API med en applikasjonsnøkkel"
+  - "Leser arbeidede timer fra Tamigo API v2 med en applikasjonsnøkkel"
   - "Viser ansatt, avdeling og vakttid før du fører noe"
   - "Fører hver vakt som en timeregistrering på valgt ansatt og prosjekt i ReAI"
 ---
 
 ## Dette kommer over i ReAI
 
-Integrasjonen henter vaktene fra timearket i Tamigo for alle avdelinger i valgt periode, høyst 93 dager om gangen. Vakter uten arbeidede timer tas ikke med. Du kan begrense til én ansatt med navn eller ansatt-ID i Tamigo. Hver linje viser dato, ansatt, avdeling, vakttid og antall timer.
+Integrasjonen henter vakter direkte fra [Tamigo API v2](https://api.tamigo.com/api-docs/index.html?url=/api-docs/swagger.json) for alle avdelinger i valgt periode, høyst 93 dager om gangen. Vakter uten arbeidede timer tas ikke med. Du kan filtrere på navn, ansatt-ID eller lønnsnummer i Tamigo. Hver linje viser dato, ansatt, avdeling, vakttid og antall timer.
 
 Du fører linjene enkeltvis til ReAI Timelister på ansatten og prosjektet du velger. For å føre timene må du begrense hentingen til én ansatt i Tamigo. En vakt som allerede er ført med samme dag, timer og kommentar, hoppes over.
 
