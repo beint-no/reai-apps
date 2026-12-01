@@ -5,12 +5,7 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [
-    {
-      "pattern": "apps.reai.no",
-      "custom_domain": true
-    }
-  ],
+  // The custom domain is already attached. tools/web/deploy.py can also provision it.
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",

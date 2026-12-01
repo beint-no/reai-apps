@@ -29,7 +29,7 @@ tools/web/deploy.py
 
 ## Production deployment
 
-The Web platform workflow verifies pull requests offline. A push to main touching `web/`, `tools/web/`, `apps.json` or the workflow itself builds the catalog with published releases, runs the checks and deploys that commit and its verified assets. The `web-production` GitHub environment accepts only the main branch and supplies `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the deployment step. The token has Editor access to the individual `apps-reai-no` Worker. CI runs Wrangler deploy so changes to Worker code, assets and Durable Object migrations ship together. Operators can also use the local deployment command above.
+The Web platform workflow verifies pull requests offline. A push to main touching `web/`, `tools/web/`, `apps.json` or the workflow itself builds the catalog with published releases, runs the checks and deploys that commit and its verified assets. The `web-production` GitHub environment accepts only the main branch and supplies `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the deployment step. The token has Editor access to the individual `apps-reai-no` Worker. CI runs Wrangler deploy so changes to Worker code, assets and Durable Object migrations ship together. The domain is already attached to the Worker. The local deployment command also provisions that custom domain when the operator has zone access.
 
 ## Production secret
 
@@ -39,7 +39,7 @@ Before deploying live auth, set the Worker secret once:
 wrangler secret put SESSION_SECRET --config web/wrangler.jsonc
 ```
 
-`wrangler dev` serves the Worker under the `apps.reai.no` route host, so pass a throwaway secret as above (the Worker only generates one itself when the request URL is `localhost` or `127.0.0.1`). Any other host fails closed if `SESSION_SECRET` is unset.
+Use a throwaway secret for local preview. The Worker can generate one automatically for `localhost` and `127.0.0.1`. Other hosts require `SESSION_SECRET`.
 
 ## Languages and front page
 
