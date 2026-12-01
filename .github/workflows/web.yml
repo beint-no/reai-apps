@@ -83,4 +83,6 @@ jobs:
             echo "::error::A newer web change is on main. Use its deployment run."
             exit 1
           fi
-          wrangler deploy --message "$GITHUB_SHA"
+          # The existing custom domain already serves new versions of this Worker.
+          jq 'del(.routes, .route)' wrangler.jsonc > wrangler.ci.json
+          wrangler deploy --config wrangler.ci.json --message "$GITHUB_SHA"
