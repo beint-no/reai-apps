@@ -25,3 +25,9 @@ Integrasjonen henter de aktive artiklene bedriften din har på lageret i Ongoing
 5. Opprett produktene som mangler i ReAI.
 
 Nøklene brukes bare til denne ene forespørselen og lagres aldri.
+
+## Prøv å synkronisere en ordre
+
+Klikk på **Run simulated sync** for å se hvordan en pakke fra ReAI blir til to plukklinjer på lageret. En ny synkronisering viser hvilken flaske som er plukket. Du kan prøve eksempelet uten å logge inn.
+
+For å prøve API-et åpner du **Use an Ongoing demo warehouse**, kobler til ReAI og oppgir ID-en til en ordre som skal sendes fra plukkøen. Be lageret om en demobruker med tilgang til å lese og skrive ordrer, og sjekk at varenumrene finnes hos vareeieren. Appen sender antall som gjenstår å plukke og en fiktiv leveringsadresse. Kjør på nytt for å hente status, plukket antall og eventuelt fraktbrevnummer.

@@ -1,5 +1,6 @@
 // @ts-check
-import { fetchJson } from '../../lib/api-http.js';
+import { connect, ongoingRequest } from './connection.js';
+import { syncOrder, sampleOrderSync, orderResult } from './orders.js';
 import { readSession, renderConnectPanel } from '../../lib/auth.js';
 import { html, htmlResponse } from '../../lib/html.js';
 import { HttpError, errorResponse, requireSameOrigin } from '../../lib/http.js';
@@ -13,24 +14,6 @@ const PAGE_SIZE = 1000;
 const MAX_PAGES = 10;
 
 /**
- * GET with Ongoing's documented 429 handling (Retry-After in seconds, no retry loop inside one request).
- * @param {string} url
- * @param {Record<string, string>} headers
- * @param {import('../../lib/api-http.js').FetchLike} fetchImpl
- */
-async function ongoingGet(url, headers, fetchImpl) {
-  const res = await fetchImpl(url, { headers, redirect: 'manual', signal: AbortSignal.timeout(25_000) });
-  if (res.status === 429) {
-    const wait = Number(res.headers.get('retry-after') ?? '');
-    throw new HttpError(429, `Ongoing WMS is rate limiting this API user. Try again in ${Number.isFinite(wait) && wait > 0 ? `${Math.ceil(wait)} seconds` : 'a few minutes'}.`);
-  }
-  if (res.status === 401 || res.status === 403) throw new HttpError(400, 'Ongoing WMS rejected the API user. Check the credentials, the goods owner ID and that the user may read articles.');
-  if (res.status === 404) throw new HttpError(400, 'Ongoing WMS did not find this warehouse. Check the warehouse name in your login address.');
-  if (!res.ok) throw new HttpError(400, `Ongoing WMS API returned HTTP ${res.status}.`);
-  return res.json();
-}
-
-/**
  * Reads the goods owner's articles from the Ongoing WMS Goods Owner REST API.
  * Docs: https://developer.ongoingwarehouse.com/REST/v1/index.html (base https://api.ongoingsystems.se/{warehouse}/api/v1/,
  * HTTP Basic or an OAuth 2.0 bearer token from the goods owner API user, GET /articles with goodsOwnerId, articleSystemIdFrom and maxArticlesToGet;
@@ -41,23 +24,7 @@ async function ongoingGet(url, headers, fetchImpl) {
  * @returns {Promise<WmsArticle[]>}
  */
 export async function fetchApi(creds, fetchImpl = fetch) {
-  const warehouse = (creds.warehouse ?? '').trim();
-  const goodsOwnerId = (creds.goodsOwnerId ?? '').trim();
-  const username = (creds.username ?? '').trim();
-  const password = creds.password ?? '';
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(warehouse)) throw new HttpError(400, 'Enter the warehouse name from your Ongoing WMS login address.');
-  if (!/^[0-9]+$/.test(goodsOwnerId) || !username || !password) throw new HttpError(400, 'Enter the goods owner ID and the API user credentials from your warehouse.');
-  let authorization = `Basic ${btoa(`${username}:${password}`)}`;
-  if (creds.authType === 'oauth') {
-    const token = await fetchJson('https://login.ongoingwms.com/connect/token', {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: username, client_secret: password, scope: 'goodsowner:articles:read' }).toString(),
-    }, 'Ongoing WMS', fetchImpl);
-    if (typeof token?.access_token !== 'string') throw new HttpError(400, 'Ongoing WMS did not return an access token. Check the client ID and secret.');
-    authorization = `Bearer ${token.access_token}`;
-  }
-  const headers = { authorization, accept: 'application/json' };
+  const { warehouse, goodsOwnerId, headers } = await connect(creds, 'goodsowner:articles:read', fetchImpl);
   /** @type {WmsArticle[]} */
   const out = [];
   let from = 0;
@@ -68,7 +35,7 @@ export async function fetchApi(creds, fetchImpl = fetch) {
     url.searchParams.set('goodsOwnerId', goodsOwnerId);
     url.searchParams.set('articleSystemIdFrom', String(from));
     url.searchParams.set('maxArticlesToGet', String(PAGE_SIZE));
-    const data = await ongoingGet(url.toString(), headers, fetchImpl);
+    const data = await ongoingRequest(url.toString(), headers, fetchImpl);
     /** @type {any[]} */ const items = Array.isArray(data) ? data : [];
     for (const a of items) {
       const sku = String(a.articleNumber ?? '').trim();
@@ -117,6 +84,17 @@ function renderWms(articles, isSample) {
   });
 }
 
+/** @param {string} prefix */
+function credentialsFields(prefix) {
+  return html`<div class="mapping-grid">
+                <div class="field"><label for="${prefix}-wh">Warehouse name</label><input id="${prefix}-wh" name="warehouse" type="text" required pattern="[A-Za-z0-9_-]+" placeholder="Warehouse name"></div>
+                <div class="field"><label for="${prefix}-owner">Goods Owner ID</label><input id="${prefix}-owner" name="goodsOwnerId" type="number" min="1" required placeholder="42"></div>
+                <div class="field"><label for="${prefix}-auth">API user type</label><select id="${prefix}-auth" name="authType"><option value="oauth">OAuth (client ID and secret)</option><option value="basic">Basic (user name and password)</option></select></div>
+                <div class="field"><label for="${prefix}-user">Client ID or user name</label><input id="${prefix}-user" name="username" type="text" required placeholder="From the API user"></div>
+                <div class="field"><label for="${prefix}-pass">Client secret or password</label><input id="${prefix}-pass" name="password" type="password" autocomplete="off" required placeholder="From the API user"></div>
+              </div>`;
+}
+
 /**
  * Handles /app/ongoing-wms/* routes.
  * @param {Request} request
@@ -127,7 +105,7 @@ export async function handle(request, env) {
   const { pathname } = new URL(request.url);
   const basePath = '/app/ongoing-wms';
   const title = 'Ongoing WMS Warehouse Sync';
-  const lead = 'Read the articles your warehouse keeps for you in Ongoing WMS and create the missing ones as ReAI products by article number.';
+  const lead = 'Send a test picking order to Ongoing WMS or import warehouse articles into ReAI.';
 
   if (pathname === basePath && (request.method === 'GET' || request.method === 'HEAD')) return Response.redirect(new URL(`${basePath}/`, request.url), 301);
   if (pathname === `${basePath}/` && (request.method === 'GET' || request.method === 'HEAD')) {
@@ -137,17 +115,24 @@ export async function handle(request, env) {
       <div class="stack">
         ${renderConnectPanel(session, { clientId: 'reai-ongoing-wms-web', clientName: `ReAI ${title} (Web)` })}
         ${reaiCard({
+          title: 'Try an order sync',
+          body: html`<p>See how a two-bottle bundle becomes two warehouse pick lines.</p>
+            <button type="button" class="button secondary" hx-post="/app/ongoing-wms/order-sample" hx-target="#og-order-output">Run simulated sync</button>
+            <details><summary>Use an Ongoing demo warehouse</summary>
+              <form class="stack" hx-post="/app/ongoing-wms/order-sync" hx-target="#og-order-output">
+                <p>Connect ReAI and enter a shipping order from the picking queue. This sends the remaining SKUs and quantities to your demo warehouse with a fictional delivery address. Run it again to read the warehouse status.</p>
+                <div class="field"><label for="og-order-id">ReAI order ID</label><input id="og-order-id" name="orderId" type="number" min="1" step="1" required></div>
+                ${credentialsFields('og-order')}
+                <button class="button primary" type="submit">Sync to demo warehouse</button>
+              </form></details>
+            <div id="og-order-output" aria-live="polite"></div>`,
+        })}
+        ${reaiCard({
           eyebrow: 'ONGOING WMS REST API',
           title: 'Scan Ongoing WMS warehouse articles',
           body: html`<p class="muted-note">Ask your warehouse for the goods owner ID and a goods owner API user. Credentials are used only for this request and are never stored.</p>
             <form class="stack" hx-post="/app/ongoing-wms/scan" hx-target="#vt-output" hx-swap="innerHTML">
-              <div class="mapping-grid">
-                <div class="field"><label for="og-wh">Warehouse name</label><input id="og-wh" name="warehouse" type="text" required pattern="[A-Za-z0-9_-]+" placeholder="From https://{warehouse}.ongoingsystems.se/{warehouse}"></div>
-                <div class="field"><label for="og-owner">Goods Owner ID</label><input id="og-owner" name="goodsOwnerId" type="number" min="1" required placeholder="42"></div>
-                <div class="field"><label for="og-auth">API user type</label><select id="og-auth" name="authType"><option value="oauth">OAuth (client ID and secret)</option><option value="basic">Basic (user name and password)</option></select></div>
-                <div class="field"><label for="og-user">Client ID or user name</label><input id="og-user" name="username" type="text" required placeholder="From the API user"></div>
-                <div class="field"><label for="og-pass">Client secret or password</label><input id="og-pass" name="password" type="password" autocomplete="off" required placeholder="From the API user"></div>
-              </div>
+              ${credentialsFields('og-articles')}
               <div class="inline-row">
                 <button type="submit" class="button primary">Scan Ongoing WMS SKUs</button>
                 <button type="button" class="button secondary" hx-post="/app/ongoing-wms/sample" hx-target="#vt-output" hx-swap="innerHTML">Load sample warehouse</button>
@@ -164,6 +149,8 @@ export async function handle(request, env) {
   const originError = requireSameOrigin(request);
   if (originError) return originError;
 
+  if (pathname === `${basePath}/order-sample`) return htmlResponse(orderResult(await sampleOrderSync(), true));
+
   if (pathname === `${basePath}/sample`) {
     return htmlResponse(renderWms([
       { sku: 'OG-1001', name: 'Nordic Wool Beanie (Black)', price: 399, stock: 148, exists: true },
@@ -177,9 +164,19 @@ export async function handle(request, env) {
     const session = await readSession(env, request);
     if (!session || session.tenantId <= 0) throw new HttpError(401, 'Connect to ReAI and choose a company above first.');
 
+    /** @type {Record<string, string>} */ const creds = {};
+    for (const k of ['warehouse', 'goodsOwnerId', 'authType', 'username', 'password']) creds[k] = String(form.get(k) ?? '');
+
+    if (pathname === `${basePath}/order-sync`) {
+      const orderId = Number(form.get('orderId'));
+      if (!Number.isSafeInteger(orderId) || orderId <= 0 || orderId > 2147483647) throw new HttpError(400, 'Enter a valid ReAI order ID.');
+      const api = await connect(creds, 'goodsowner:orders:read goodsowner:orders:write', fetch);
+      const result = await syncOrder(session.tenantId, orderId, Number(api.goodsOwnerId),
+        () => reaiRequest(env, `/api/app-commerce/orders/${orderId}`, { token: session.accessToken, tenantId: session.tenantId }),
+        (query, body) => ongoingRequest(`https://wms1.ongoingsystems.se/${api.warehouse}/api/v1/orders${query}`, api.headers, fetch, body));
+      return htmlResponse(orderResult(result, false));
+    }
     if (pathname === `${basePath}/scan`) {
-      /** @type {Record<string, string>} */ const creds = {};
-      for (const k of ['warehouse', 'goodsOwnerId', 'authType', 'username', 'password']) creds[k] = String(form.get(k) ?? '');
       const [wItems, pRaw] = await Promise.all([
         fetchApi(creds),
         reaiAll(env, '/api/products', { token: session.accessToken, tenantId: session.tenantId }),
