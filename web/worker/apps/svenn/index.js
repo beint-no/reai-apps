@@ -37,13 +37,16 @@ async function matches(env, session, report) {
   const auth = { token: session.accessToken, tenantId: session.tenantId };
   const [employees, projects, customers] = await Promise.all([
     reaiRequest(env, '/api/employees', auth),
-    report.days.some((row) => row.project) ? reaiAll(env, '/api/projects', { ...auth, query: { archived: 'false' } }) : [],
-    report.days.some((row) => row.amountMinor) ? reaiAll(env, '/api/customers', { ...auth, query: { archived: 'false' } }) : [],
+    report.days.some((row) => row.project) ? reaiAll(env, '/api/projects', { ...auth, query: { archived: 'false', hierarchy: 'all' } }) : [],
+    report.days.some((row) => row.amountMinor) ? reaiAll(env, '/api/customers', { ...auth, query: { archived: 'false' } }).catch((error) => {
+      if (error instanceof HttpError && error.status === 403) return null;
+      throw error;
+    }) : [],
   ]);
   return {
     employees: indexNames(/** @type {NamedRecord[]} */ (employees)),
     projects: indexNames(/** @type {NamedRecord[]} */ (projects)),
-    customers: indexNames(/** @type {NamedRecord[]} */ (customers)),
+    customers: customers === null ? null : indexNames(/** @type {NamedRecord[]} */ (customers)),
   };
 }
 
@@ -53,7 +56,8 @@ async function renderReport(report, env, session, sample) {
   const rows = await Promise.all(report.days.map(async (row) => {
     const employeeId = lists?.employees.get(nameKey(row.employee));
     const projectId = lists?.projects.get(nameKey(row.project));
-    const customerId = lists?.customers.get(nameKey(row.customer));
+    const customerId = lists?.customers?.get(nameKey(row.customer));
+    const customerAccessDenied = row.amountMinor > 0 && lists?.customers === null;
     const hours = decimalHours(row.seconds).toFixed(2);
     const reference = await digest([row.date, nameKey(row.employee), nameKey(row.project)]);
     const common = html`<input type="hidden" name="tenant" value="${session?.tenantId ?? ''}"><input type="hidden" name="reference" value="${reference}"><input type="hidden" name="date" value="${row.date}"><input type="hidden" name="projectId" value="${projectId ?? ''}">`;
@@ -72,7 +76,8 @@ async function renderReport(report, env, session, sample) {
           <input type="hidden" name="description" value="${[row.project, 'Svenn hours', row.date].filter(Boolean).join(' · ').slice(0, 255)}">
           <button type="submit" class="button secondary" ${customerId && (!row.project || projectId) ? '' : 'disabled'}>Stage draft order</button><output aria-live="polite"></output>
         </form>` : ''}
-        ${!canWrite || (row.amountMinor && !customerId) ? html`<span class="muted-note">${session ? 'Check for one matching ReAI employee, project or customer name.' : 'Connect to ReAI and preview again to save entries.'}</span>` : ''}
+        ${!canWrite || (row.amountMinor && !customerId && !customerAccessDenied) ? html`<span class="muted-note">${session ? 'Check for one matching ReAI employee, project or customer name.' : 'Connect to ReAI and preview again to save entries.'}</span>` : ''}
+        ${customerAccessDenied ? html`<span class="muted-note">Customer access in ReAI is required to stage a draft order.</span>` : ''}
       </div>`}</td>
     </tr>`;
   }));

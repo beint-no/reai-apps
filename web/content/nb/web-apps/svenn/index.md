@@ -16,6 +16,6 @@ highlights:
 2. Lagre arket som CSV. Bruk eksempel-CSV-en som mal hvis rapporten har et annet oppsett.
 3. Åpne integrasjonen, koble til selskapet og forhåndsvis CSV-filen. Kontroller ansatte, prosjekter og timer per dag før du lagrer radene du vil ha med.
 
-For å lage ordreutkast kan du fylle ut kunde, fakturastatus og kontrollert beløp uten mva. i **Kunde**, **Fakturert** og **Beløp eks. mva**. Kontroller ordreutkastet i ReAI før fakturering.
+For å lage ordreutkast kan du fylle ut kunde, fakturastatus og kontrollert beløp i NOK uten mva. i **Kunde**, **Fakturert** og **Beløp eks. mva**. Kontroller ordreutkastet og standard mva-kode i ReAI før fakturering.
 
 Integrasjonen er utviklet av ReAI, som har ansvar for den. Svenn har ikke gjennomgått eller kvalitetssikret integrasjonen.

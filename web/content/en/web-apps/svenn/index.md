@@ -16,6 +16,6 @@ highlights:
 2. Save the worksheet as CSV. Use the sample CSV as a template if the report has a different layout.
 3. Open the integration, connect your company and preview the CSV. Check the employee and project matches and the daily hours, then save the rows you want.
 
-For draft orders, add the customer, invoiced status and confirmed amount excluding VAT in **Kunde**, **Fakturert** and **Beløp eks. mva**. Review the draft in ReAI before invoicing.
+For draft orders, add the customer, invoiced status and confirmed amount in NOK excluding VAT in **Kunde**, **Fakturert** and **Beløp eks. mva**. Review the draft and its default VAT code in ReAI before invoicing.
 
 ReAI developed this integration and is responsible for it. Svenn has not reviewed or quality-assured it.
