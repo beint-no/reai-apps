@@ -27,6 +27,10 @@ wrangler dev --config web/wrangler.jsonc --var SESSION_SECRET:$(openssl rand -he
 tools/web/deploy.py
 ```
 
+## Production deployment
+
+The Web platform workflow verifies pull requests offline. A push to main touching `web/`, `tools/web/`, `apps.json` or the workflow itself builds the catalog with published releases, runs the checks and deploys that commit and its verified assets. The `web-production` GitHub environment accepts only the main branch and supplies `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the deployment step. Local deployment uses the command above.
+
 ## Production secret
 
 Before deploying live auth, set the Worker secret once:

@@ -46,7 +46,7 @@ Merge to `main`, then run the release workflow and pick the app. Versions are ch
 
 - Mac: **[Actions → Release app](https://github.com/beint-no/reai-apps/actions/workflows/apps.yml)**, signed and notarized ([details](tools/apple/README.md)).
 - Windows: **[Actions → Windows apps](https://github.com/beint-no/reai-apps/actions/workflows/windows.yml)**, free unsigned ZIPs for x64 and ARM64 ([details](tools/windows/README.md)).
-- Web: `tools/web/deploy.py` after merging.
+- Web changes merged to `main` automatically build, test and deploy to [apps.reai.no](https://apps.reai.no/). Operators can also deploy locally with `tools/web/deploy.py`.
 
 ## Connect your own app to ReAI
 
