@@ -25,3 +25,9 @@ The integration reads the active articles for your goods owner from Ongoing WMS,
 5. Create the missing products in ReAI.
 
 The credentials are used only for that request and are never stored.
+
+## Try an order sync
+
+Click **Run simulated sync** to see one ReAI bundle create two warehouse pick lines. A second sync shows which bottle the warehouse picked. The sample runs without an account.
+
+To try the API, open **Use an Ongoing demo warehouse**, connect ReAI and enter a shipping order ID from the picking queue. Ask the warehouse for a demo goods owner with matching article numbers and permission to read and write orders. The app sends the remaining quantities and a fictional delivery address. Run it again to read the status, picked quantities and any waybill.

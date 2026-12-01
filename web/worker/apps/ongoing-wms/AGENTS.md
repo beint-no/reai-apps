@@ -18,7 +18,7 @@ article numbers as ReAI stock products. Stock levels in ReAI are not changed.
 ## API version
 
 Goods Owner REST API v1 (`https://api.ongoingsystems.se/{warehouse}/api/v1/`), the current and
-only REST version. No sunset announced. Demo systems (`wms1.ongoingsystems.se`) are not supported.
+only REST version. Article scans use the production host. The manual order POC uses the documented demo host `https://wms1.ongoingsystems.se/{warehouse}/api/v1/`.
 
 ## Auth
 
@@ -35,6 +35,12 @@ Basic: `Authorization: Basic base64(user:password)` on each call.
   1000 per page). Reads `articleNumber`, `articleName`, `isActive`, `customerPrice`,
   `purchasePrice`, `barCodeInfo.barCode`, `inventoryInfo.numberOfItems`; inactive articles skipped.
 
+- For order sync, grant `goodsowner:orders:read goodsowner:orders:write`. First look up the reference with
+  `GET /api/v1/orders?goodsOwnerId=…&orderNumber=…`. If absent, `PUT /api/v1/orders` using the
+  same tenant/order reference as both order number and goods owner order ID. Read back the WMS ID, status,
+  ordered/picked quantities and available waybills. A repeat reads the existing order, including after the ReAI picking queue advances.
+- The sample runs both syncs in memory, simulating one picked bottle between calls. The demo warehouse form uses a real API user and requires matching articles.
+
 ## Budget and limits
 
 Scan: 1 token (OAuth only) + 1 Ongoing call per 1000 articles (max 10, then an error) + ReAI
@@ -43,6 +49,7 @@ products at 200 per page. Create: 2 ReAI calls. Limits are per method and client
 
 ## ReAI API
 
+- `GET /api/app-commerce/orders/{id}` (remaining physical picks, bundles already expanded). Combine order line and variant IDs for stable WMS rows. Use the order date as the demo delivery date and a fictional consignee. No carrier booking or fulfillment writeback.
 - `GET /api/products` (all pages, SKU diff)
 - `GET /api/products?query=<sku>` (duplicate check before create, exact variant SKU match)
 - `POST /api/products` `{ title, stockItem: true, variants: [{ sku, sellingPrice, costPrice?, barcode? }] }`
@@ -58,4 +65,4 @@ Products only; no vouchers. Revenue account and VAT code use ReAI defaults.
 - Swedish vendor, not in Brønnøysund.
 - Not tested against a live API user.
 
-Last verified: 2026-11-28
+Last verified: 2026-12-01
