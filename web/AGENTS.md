@@ -29,7 +29,7 @@ tools/web/deploy.py
 
 ## Production deployment
 
-The Web platform workflow verifies pull requests offline. A push to main touching `web/`, `tools/web/`, `apps.json` or the workflow itself builds the catalog with published releases, runs the checks and deploys that commit and its verified assets. The `web-production` GitHub environment accepts only the main branch and supplies `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the deployment step. The token has Editor access to the individual `apps-reai-no` Worker. CI publishes a Worker version with its assets and promotes that version to 100% on the existing domain. Use the local deployment command above for changes to routes or domains.
+The Web platform workflow verifies pull requests offline. A push to main touching `web/`, `tools/web/`, `apps.json` or the workflow itself builds the catalog with published releases, runs the checks and deploys that commit and its verified assets. The `web-production` GitHub environment accepts only the main branch and supplies `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the deployment step. The token has Editor access to the individual `apps-reai-no` Worker. CI runs Wrangler deploy so changes to Worker code, assets and Durable Object migrations ship together. Operators can also use the local deployment command above.
 
 ## Production secret
 

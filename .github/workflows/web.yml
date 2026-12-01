@@ -83,6 +83,4 @@ jobs:
             echo "::error::A newer web change is on main. Use its deployment run."
             exit 1
           fi
-          version_tag="ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          wrangler versions upload --tag "$version_tag" --message "$GITHUB_SHA"
-          wrangler versions deploy --version-tag "$version_tag" --percentage 100 --yes --message "$GITHUB_SHA"
+          wrangler deploy --message "$GITHUB_SHA"
