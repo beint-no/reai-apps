@@ -197,6 +197,7 @@ const APP_LINKS = [
   ['/app/kvalitetskontroll/', 'Kvalitetskontroll'],
   ['/app/speedycraft/', 'SpeedyCraft'],
   ['/app/proresult/', 'Proresult'],
+  ['/app/svenn/', 'Svenn'],
   ['/app/fonn/', 'Access Fonn'],
   ['/app/ordrestyring/', 'Ordrestyring'],
   ['/app/timely/', 'Timely'],

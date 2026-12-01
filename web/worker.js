@@ -62,6 +62,8 @@ import { handle as app_pleo } from './worker/apps/pleo/index.js';
 import { handle as app_prestashop } from './worker/apps/prestashop/index.js';
 import { handle as app_prodsys } from './worker/apps/prodsys/index.js';
 import { handle as app_proresult } from './worker/apps/proresult/index.js';
+import { handle as app_svenn } from './worker/apps/svenn/index.js';
+export { SvennTimesheetWrite } from './worker/apps/svenn/timesheet-write.js';
 import { handle as app_proteria } from './worker/apps/proteria/index.js';
 import { handle as app_provet_cloud } from './worker/apps/provet-cloud/index.js';
 import { handle as app_psykbase } from './worker/apps/psykbase/index.js';
@@ -204,6 +206,7 @@ const ROUTES = {
   'sumup': app_sumup,
   'superoffice': app_superoffice,
   'svea': app_svea,
+  'svenn': app_svenn,
   'tamigo': app_tamigo,
   'teamtailor': app_teamtailor,
   'telaris': app_telaris,
@@ -225,7 +228,7 @@ const ROUTES = {
 };
 
 /** Retired apps that duplicated the ReAI UI; old links land on the catalog. */
-const RETIRED = new Set(['close-check', 'inkasso', 'kravia', 'brreg-leads', 'accountant-hub', 'assets', 'gift-cards', 'mrr', 'stock-count', 'ads-spend', 'acubiz', 'airbnb', 'aspit', 'autonet', 'autopass', 'checkin', 'cordel', 'fenistra', 'fixit', 'fresha', 'hano', 'hoopla', 'ledigtime', 'lightspeed', 'logistra', 'membro', 'mews', 'milient', 'minuba', 'munu', 'opter', 'opus-dental', 'pasientsky', 'pckasse', 'propely', 'quickorder', 'simployer', 'spond-rubic', 'susoft', 'svenn', 'timma', 'unibo', 'visbook', 'wolt-foodora', 'z-report', 'tripletex-migrate', 'fiken-migrate', 'automations', 'export', 'budget', 'power-bi', 'saft', 'poweroffice-migrate', '24sevenoffice-migrate', 'import']);
+const RETIRED = new Set(['close-check', 'inkasso', 'kravia', 'brreg-leads', 'accountant-hub', 'assets', 'gift-cards', 'mrr', 'stock-count', 'ads-spend', 'acubiz', 'airbnb', 'aspit', 'autonet', 'autopass', 'checkin', 'cordel', 'fenistra', 'fixit', 'fresha', 'hano', 'hoopla', 'ledigtime', 'lightspeed', 'logistra', 'membro', 'mews', 'milient', 'minuba', 'munu', 'opter', 'opus-dental', 'pasientsky', 'pckasse', 'propely', 'quickorder', 'simployer', 'spond-rubic', 'susoft', 'timma', 'unibo', 'visbook', 'wolt-foodora', 'z-report', 'tripletex-migrate', 'fiken-migrate', 'automations', 'export', 'budget', 'power-bi', 'saft', 'poweroffice-migrate', '24sevenoffice-migrate', 'import']);
 
 /**
  * Single Cloudflare Worker for apps.reai.no.

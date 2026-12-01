@@ -376,6 +376,10 @@
     border-radius: 12px;
   }
 
+  #svenn-preview {
+    min-inline-size: 0;
+  }
+
   .data-table {
     width: 100%;
     border-collapse: collapse;
