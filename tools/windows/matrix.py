@@ -32,7 +32,7 @@ else:
         previous = subprocess.run(['git', 'show', f'{base}:apps.json'], cwd=root, text=True, capture_output=True)
         before = json.loads(previous.stdout) if previous.returncode == 0 else {}
         changed = {key for key, app in apps.items() if before.get(key) != app}
-        shared = any(p in {'windows/global.json', '.github/workflows/windows.yml'} or p.startswith('tools/windows/') for p in files)
+        shared = any(p in {'windows/global.json', 'windows/Directory.Packages.props', '.github/workflows/windows.yml'} or p.startswith('tools/windows/') for p in files)
         selected = [key for key, app in apps.items() if shared or key in changed or any(p.startswith(app['path'] + '/') for p in files)]
 if any(int(part) > 65535 for part in version.split('.')):
     raise SystemExit('Version exceeds Windows file-version limits')

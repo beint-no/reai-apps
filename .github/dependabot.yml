@@ -2,6 +2,7 @@ version: 2
 updates:
 - package-ecosystem: nuget
   directories:
+  - /windows
   - /windows/document-scanner
   - /windows/pos-print-bridge
   - /windows/shipping
