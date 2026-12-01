@@ -22,6 +22,14 @@
   "observability": {
     "enabled": true
   },
+  "durable_objects": {
+    "bindings": [
+      { "name": "SVENN_TIMESHEET_WRITE", "class_name": "SvennTimesheetWrite" }
+    ]
+  },
+  "migrations": [
+    { "tag": "svenn-timesheet-write-v1", "new_sqlite_classes": ["SvennTimesheetWrite"] }
+  ],
   "vars": {
     "REAI_ORIGIN": "https://app.reai.no"
   }

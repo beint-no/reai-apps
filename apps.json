@@ -525,6 +525,13 @@
     "path": "web/worker/apps/proresult/",
     "route": "/app/proresult/"
   },
+  "svenn-web": {
+    "name": "ReAI Svenn Timesheet Import",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/svenn/",
+    "route": "/app/svenn/"
+  },
   "proteria-web": {
     "name": "ReAI Proteria Frakt Freight Rebilling",
     "platform": "web",

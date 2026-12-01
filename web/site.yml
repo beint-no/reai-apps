@@ -68,6 +68,7 @@ endpoints:
   - /app/kvalitetskontroll/
   - /app/speedycraft/
   - /app/proresult/
+  - /app/svenn/
   - /app/fonn/
   - /app/ordrestyring/
   - /app/timely/
