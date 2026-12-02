@@ -1,68 +1,41 @@
-# Ongoing WMS Warehouse Sync
+# Ongoing WMS / QuickShip 3PL Sync
 
 Route `/app/ongoing-wms/`. Docs pages: `web/content/{nb,en}/web-apps/ongoing-wms/index.md`.
 
-Reads the goods owner's articles from Ongoing WMS (a 3PL warehouse system) and creates missing
-article numbers as ReAI stock products. Stock levels in ReAI are not changed.
+Continuous server-side integration between ReAI and Ongoing WMS (or Ongoing-compatible 3PL APIs such as QuickShip's production API at `https://api.quickship.no/api/v1/`). Runs inside a per-tenant SQLite-backed Cloudflare Durable Object (`OngoingWmsSync`) using Durable Object Alarms.
 
 ## Vendor docs
 
 - Goods Owner REST API reference: https://developer.ongoingwarehouse.com/REST/v1/index.html
 - OpenAPI file: https://developer.ongoingwarehouse.com/REST/v1/openapi.json (UTF-8 BOM)
+- QuickShip compatible API: https://api.quickship.no/index.html (mirrors Ongoing REST v1 with Bearer JWT)
 - Authentication: https://developer.ongoingwarehouse.com/authentication
 - Scopes: https://developer.ongoingwarehouse.com/goods-owner-scopes
 - Pagination: https://developer.ongoingwarehouse.com/paginating-responses
 - Rate limits: https://developer.ongoingwarehouse.com/rate-limits
 - API user setup for the warehouse: https://docs.ongoingwarehouse.com/manuals/api-access
 
-## API version
+## API version & hosts
 
-Goods Owner REST API v1 (`https://api.ongoingsystems.se/{warehouse}/api/v1/`), the current and
-only REST version. Article scans use the production host. The manual order POC uses the documented demo host `https://wms1.ongoingsystems.se/{warehouse}/api/v1/`.
+- Ongoing Goods Owner REST API v1 (`https://api.ongoingsystems.se/{warehouse}/api/v1/`), verified live against `https://api.ongoingsystems.se/Quickship/api/v1/` (`goodsOwnerId=156`, `Z_Oliven_Test`, warehouse `id=6` Enebakk).
+- Custom HTTPS API base URL supported (validated via `assertPublicHttpsUrl`) for Ongoing-compatible 3PL proxies such as QuickShip production (`https://api.quickship.no/api/v1`).
 
-## Auth
+## Auth & secret storage
 
-The warehouse creates a goods owner API user under Administration > API for goods owners and
-gives the customer the goods owner ID. OAuth 2.0 (recommended): one
-`POST https://login.ongoingwms.com/connect/token` per scan with form fields `grant_type=client_credentials`,
-`client_id`, `client_secret`, `scope=goodsowner:articles:read`, then `Authorization: Bearer`.
-Basic: `Authorization: Basic base64(user:password)` on each call.
+- Supports **Basic** (`Authorization: Basic base64(username:password)` — note Ongoing API users are prefixed `API `, e.g. `API post@aiak.no`), **OAuth 2.0** (`POST https://login.ongoingwms.com/connect/token` with `client_credentials`), and **Bearer JWT** (QuickShip API).
+- Credentials and the company-scoped ReAI access token (non-expiring until revoked in ReAI Profile) are encrypted at rest with AES-256-GCM (derived from the `SESSION_SECRET` Worker secret) inside the tenant's Durable Object SQLite database. Never stored in Worker env vars or exposed to browser code.
 
-## Endpoints
+## Continuous 4-way sync (`OngoingWmsSync.alarm()`)
 
-- `GET /api/v1/articles?goodsOwnerId&articleSystemIdFrom&maxArticlesToGet=1000`: documented
-  pagination takes the highest `articleSystemId` plus one until a short or empty page (guide uses
-  1000 per page). Reads `articleNumber`, `articleName`, `isActive`, `customerPrice`,
-  `purchasePrice`, `barCodeInfo.barCode`, `inventoryInfo.numberOfItems`; inactive articles skipped.
-
-- For order sync, grant `goodsowner:orders:read goodsowner:orders:write`. First look up the reference with
-  `GET /api/v1/orders?goodsOwnerId=…&orderNumber=…`. If absent, `PUT /api/v1/orders` using the
-  same tenant/order reference as both order number and goods owner order ID. Read back the WMS ID, status,
-  ordered/picked quantities and available waybills. A repeat reads the existing order, including after the ReAI picking queue advances.
-- The sample runs both syncs in memory, simulating one picked bottle between calls. The demo warehouse form uses a real API user and requires matching articles.
-
-## Budget and limits
-
-Scan: 1 token (OAuth only) + 1 Ongoing call per 1000 articles (max 10, then an error) + ReAI
-products at 200 per page. Create: 2 ReAI calls. Limits are per method and client; `429` carries
-`Retry-After` in seconds, which the error message shows. No retry loop.
-
-## ReAI API
-
-- `GET /api/app-commerce/orders/{id}` (remaining physical picks, bundles already expanded). Combine order line and variant IDs for stable WMS rows. Use the order date as the demo delivery date and a fictional consignee. No carrier booking or fulfillment writeback.
-- `GET /api/products` (all pages, SKU diff)
-- `GET /api/products?query=<sku>` (duplicate check before create, exact variant SKU match)
-- `POST /api/products` `{ title, stockItem: true, variants: [{ sku, sellingPrice, costPrice?, barcode? }] }`
-
-## Accounting mapping
-
-Products only; no vouchers. Revenue account and VAT code use ReAI defaults.
+1. **Articles (ReAI → Ongoing):** Lists active physical stock variants from `GET /api/products?archived=false` (skipping virtual bundles where `bundleItems` is non-empty), hashes content, and upserts changed SKUs via `PUT /api/v1/articles` (articleNumber, articleName, barcode, weight in kg, customerPrice, purchasePrice).
+2. **Orders (ReAI → Ongoing):** Reads `GET /api/app-commerce/orders?delivery=shipping`, fetches expanded physical pick lines (`GET /api/app-commerce/orders/{id}`), full delivery address (`GET /api/orders/{id}`), and checkout shipment pickup point (`GET /api/shipments?orderId={id}` + `GET /api/shipments/{shipmentId}` for `pickupProviderId` → `servicePointCode`). Ensures all component SKUs exist in Ongoing, checks `GET /api/v1/orders?goodsOwnerId=...&orderNumber=...` for idempotency, and sends `PUT /api/v1/orders` with real consignee, email/SMS notifications, Bring `servicePointCode`, optional transporter contract, and stable `rowNumber = "{orderLineId}-{variantId}"`.
+3. **Fulfillments & Tracking (Ongoing → ReAI):** Polls tracked Ongoing orders (`GET /api/v1/orders/{orderId}`). When Ongoing reports `440 Dellevert`, `450 Sendt`, or `500 Hentet`, computes newly shippable whole ReAI order-line quantities (handling bundles accurately across component lines), extracts waybills & tracking URLs, and posts idempotently to ReAI `POST /api/orders/{id}/external-fulfillments`. Handles `202 capture_pending` polling via `GET /api/shipments/{id}` until `booked`, then acknowledges reported quantities via `PATCH /api/v1/orders/{orderId}/setReportedNumberOfItemsToPickedNumberOfItems`.
+4. **Inventory (Ongoing → ReAI, optional):** Reads `inventoryInfo.sellableNumberOfItems` (`GET /api/v1/articles`) vs `GET /api/warehouses/inventory?warehouseId=...` and posts idempotent deltas to `POST /api/warehouses/inventory/adjust` for SKUs without open in-flight orders.
 
 ## Caveats
 
-- Ongoing does not state whether `customerPrice` includes VAT; it is passed through as
-  `sellingPrice` unchanged. Currency is not converted.
-- Swedish vendor, not in Brønnøysund.
-- Not tested against a live API user.
+- Ongoing does not state whether `customerPrice` includes VAT; prices are passed through unchanged.
+- Live-verified against QuickShip's Ongoing test goods owner (`Z_Oliven_Test`, `goodsOwnerId=156`) on 2026-12-02.
+- QuickShip production (`api.quickship.no`) uses Bearer JWT over the same Ongoing REST v1 schema; select auth mode `bearer` and base URL `https://api.quickship.no/api/v1` when switching from test to production.
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
