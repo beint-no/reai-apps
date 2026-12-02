@@ -188,6 +188,11 @@ export class OngoingWmsSync extends DurableObject {
       listOrderSyncs() {
         return sql.exec('SELECT * FROM order_sync ORDER BY reai_order_id DESC LIMIT 100').toArray().map(mapOrderSyncRow);
       },
+      listActiveOrderSyncs() {
+        return sql.exec(
+          "SELECT * FROM order_sync WHERE state NOT IN ('FULFILLED_IN_REAI', 'CANCELLED', 'RETURNED') ORDER BY reai_order_id DESC",
+        ).toArray().map(mapOrderSyncRow);
+      },
       getOrderSync(reaiOrderId) {
         const r = sql.exec('SELECT * FROM order_sync WHERE reai_order_id = ?', reaiOrderId).toArray()[0];
         return r ? mapOrderSyncRow(r) : null;
@@ -312,7 +317,7 @@ export class OngoingWmsSync extends DurableObject {
    * @param {number} tenantId
    * @param {string} reaiToken
    * @param {SaveConfigInput} input
-   * @returns {Promise<{ ok: boolean, warehouseCount: number, statusCount: number }>}
+   * @returns {Promise<{ ok: boolean, warehouseCount: number, statusCount: number, goodsOwnerName: string | null, isTrainingGoodsOwner: boolean }>}
    */
   async saveConfig(tenantId, reaiToken, input) {
     const existing = this.readConfigRow();
@@ -333,11 +338,22 @@ export class OngoingWmsSync extends DurableObject {
       password: resolvedPassword,
     }, 'goodsowner:articles:read goodsowner:orders:read', fetch);
 
-    const [warehouses, statuses, contracts] = await Promise.all([
+    const [warehouses, statuses, contracts, goodsOwnersRes] = await Promise.all([
       ongoingRequest(`${api.baseUrl}/warehouses`, api.headers, fetch).catch(() => []),
       ongoingRequest(`${api.baseUrl}/orders/statuses`, api.headers, fetch),
       ongoingRequest(`${api.baseUrl}/transporterContracts?goodsOwnerId=${api.goodsOwnerId}`, api.headers, fetch).catch(() => []),
+      ongoingRequest(`${api.baseUrl}/goodsOwners`, api.headers, fetch).catch(() => null),
     ]);
+    const goodsOwnersList = Array.isArray(goodsOwnersRes?.goodsOwners)
+      ? goodsOwnersRes.goodsOwners
+      : (Array.isArray(goodsOwnersRes) ? goodsOwnersRes : []);
+    const matchedOwner = goodsOwnersList.find((/** @type {any} */ g) => Number(g?.goodsOwnerId) === api.goodsOwnerId) ?? null;
+    if (goodsOwnersList.length > 0 && !matchedOwner) {
+      const available = goodsOwnersList.map((/** @type {any} */ g) => `${g.goodsOwnerId} (${g.goodsOwnerName ?? '?'})`).slice(0, 5).join(', ');
+      throw new HttpError(400, `Goods Owner ID ${api.goodsOwnerId} is not accessible to this API user. Available: ${available}.`);
+    }
+    const goodsOwnerName = matchedOwner?.goodsOwnerName ? String(matchedOwner.goodsOwnerName).trim() : null;
+    const isTrainingGoodsOwner = Boolean(matchedOwner?.isTrainingGoodsOwner);
 
     const intervalSeconds = Math.max(MIN_INTERVAL_SECONDS, Math.min(MAX_INTERVAL_SECONDS, Math.round(Number(input.intervalSeconds ?? 120) || 120)));
     const enabled = input.enabled !== false;
@@ -405,11 +421,14 @@ export class OngoingWmsSync extends DurableObject {
     const contractSummary = Array.isArray(contracts) && contracts.length > 0
       ? `, transporters: ${contracts.map((/** @type {any} */ c) => `${c.transporterCode ?? '?'}/${c.transporterServiceCode ?? ''}`).slice(0, 6).join(', ')}`
       : ', 0 transporter contracts configured yet';
+    const ownerLabel = goodsOwnerName
+      ? `${goodsOwnerName}${isTrainingGoodsOwner ? ' [sandbox]' : ''} (#${api.goodsOwnerId})`
+      : `goodsOwnerId=${api.goodsOwnerId}`;
     const store = this.makeStore();
     store.appendLog({
       level: 'info',
       kind: 'config',
-      message: `Verified connection to ${api.baseUrl} (goodsOwnerId=${api.goodsOwnerId}, ${Array.isArray(statuses?.orderStatuses) ? statuses.orderStatuses.length : 0} order statuses, ${Array.isArray(warehouses) ? warehouses.length : 0} warehouse(s)${contractSummary}).`,
+      message: `Verified connection to ${api.baseUrl} (${ownerLabel}, ${Array.isArray(statuses?.orderStatuses) ? statuses.orderStatuses.length : 0} order statuses, ${Array.isArray(warehouses) ? warehouses.length : 0} warehouse(s)${contractSummary}).`,
     });
 
     if (enabled) {
@@ -422,6 +441,8 @@ export class OngoingWmsSync extends DurableObject {
       ok: true,
       warehouseCount: Array.isArray(warehouses) ? warehouses.length : 0,
       statusCount: Array.isArray(statuses?.orderStatuses) ? statuses.orderStatuses.length : 0,
+      goodsOwnerName,
+      isTrainingGoodsOwner,
     };
   }
 

@@ -87,8 +87,52 @@ export async function connect(creds, scope, fetchImpl = fetch) {
     baseUrl,
     warehouse,
     goodsOwnerId: Number(goodsOwnerId),
-    headers: { authorization, accept: 'application/json', 'accept-language': 'en' },
+    headers: {
+      authorization,
+      accept: 'application/json',
+      'accept-language': 'en',
+      'user-agent': 'ReAI-OngoingWMS/1.0',
+    },
   };
+}
+
+/**
+ * Parses a strictly positive safe integer ID (rejects Ongoing's `-1` error sentinels and `0`).
+ * @param {unknown} value
+ * @returns {number | null}
+ */
+export function parsePositiveInt(value) {
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+/**
+ * Flattens ASP.NET / Ongoing `modelState` validation errors into a compact readable string.
+ * @param {any} parsed
+ * @returns {string}
+ */
+function extractOngoingErrorDetail(parsed) {
+  if (!parsed || typeof parsed !== 'object') return '';
+  const parts = [];
+  if (typeof parsed.message === 'string' && parsed.message.trim()) parts.push(parsed.message.trim());
+  else if (typeof parsed.error === 'string' && parsed.error.trim()) parts.push(parsed.error.trim());
+  else if (typeof parsed.title === 'string' && parsed.title.trim()) parts.push(parsed.title.trim());
+
+  if (parsed.modelState && typeof parsed.modelState === 'object') {
+    const fieldErrors = [];
+    for (const [key, val] of Object.entries(parsed.modelState)) {
+      if (Array.isArray(val)) {
+        for (const msg of val) {
+          const s = String(msg ?? '').trim();
+          if (s) fieldErrors.push(key ? `${key}: ${s}` : s);
+        }
+      } else if (typeof val === 'string' && val.trim()) {
+        fieldErrors.push(key ? `${key}: ${val.trim()}` : val.trim());
+      }
+    }
+    if (fieldErrors.length > 0) parts.push(fieldErrors.slice(0, 4).join('; '));
+  }
+  return parts.join(' — ');
 }
 
 /**
@@ -139,13 +183,19 @@ export async function ongoingRequest(url, headers, fetchImpl = fetch, bodyOrOpts
     try { parsed = JSON.parse(text); } catch { parsed = null; }
   }
   if (res.status === 401 || res.status === 403) {
-    throw new HttpError(400, 'Ongoing WMS rejected the API credentials. Check the username/token, password, goods owner ID, and API permissions.');
+    const detail = extractOngoingErrorDetail(parsed);
+    throw new HttpError(400, detail
+      ? `Ongoing WMS rejected the request (HTTP ${res.status}): ${detail}`
+      : 'Ongoing WMS rejected the API credentials. Check the username/token, password, goods owner ID, and API permissions.');
   }
   if (res.status === 404) {
-    throw new HttpError(400, 'Ongoing WMS returned 404. Check the warehouse name or API base URL.');
+    const detail = extractOngoingErrorDetail(parsed);
+    throw new HttpError(404, detail
+      ? `Ongoing WMS returned 404: ${detail}`
+      : 'Ongoing WMS returned 404. Check the warehouse name or API base URL.');
   }
   if (!res.ok) {
-    const detail = typeof parsed?.message === 'string' ? parsed.message : (typeof parsed?.error === 'string' ? parsed.error : '');
+    const detail = extractOngoingErrorDetail(parsed);
     throw new HttpError(400, detail ? `Ongoing WMS error (HTTP ${res.status}): ${detail}` : `Ongoing WMS API returned HTTP ${res.status}.`);
   }
   return parsed;

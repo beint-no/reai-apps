@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { connect, resolveBaseUrl } from '../worker/apps/ongoing-wms/connection.js';
+import { connect, ongoingRequest, parsePositiveInt, resolveBaseUrl } from '../worker/apps/ongoing-wms/connection.js';
 import { deterministicUuid, sealSecret, unsealSecret } from '../worker/apps/ongoing-wms/crypto.js';
 import {
   buildOngoingOrderPayload,
   computeNewlyShippableOrderLines,
+  extractOngoingTracking,
   extractPhysicalStockVariants,
+  inferCarrierCode,
+  resolveNonNegativeStock,
   runFullSync,
 } from '../worker/apps/ongoing-wms/sync-engine.js';
 
@@ -190,6 +193,19 @@ test('runFullSync end-to-end: articles -> bundle order with Bring pickup -> capt
       ongoingArticles.set(body.articleNumber, { ...body, articleSystemId: id, inventoryInfo: { sellableNumberOfItems: body.articleNumber === 'MS-0227-202-500' ? 48 : 30 } });
       return new Response(JSON.stringify({ articleSystemId: id }), { status: 200 });
     }
+    if (u.pathname.endsWith('/articles/inventoryPerWarehouse') && method === 'GET') {
+      const rows = [...ongoingArticles.values()].map((a) => ({
+        articleSystemId: a.articleSystemId,
+        articleNumber: a.articleNumber,
+        inventoryPerWarehouse: [{
+          warehouseId: 6,
+          numberOfItems: a.inventoryInfo.sellableNumberOfItems,
+          sellableNumberOfItems: a.inventoryInfo.sellableNumberOfItems,
+          availableForSaleNumberOfItems: Math.max(0, a.inventoryInfo.sellableNumberOfItems),
+        }],
+      }));
+      return new Response(JSON.stringify(rows), { status: 200 });
+    }
     if (u.pathname.endsWith('/articles') && method === 'GET') {
       return new Response(JSON.stringify([...ongoingArticles.values()]), { status: 200 });
     }
@@ -344,4 +360,291 @@ test('runFullSync cancels unpicked Ongoing order when ReAI order is cancelled', 
   assert.equal(deletedId, 7777);
   assert.equal(sum.ordersUpdated, 1);
   assert.equal(store.getOrderSync(55).state, 'CANCELLED');
+});
+
+test('connection sends User-Agent for QuickShip Cloudflare WAF, flattens modelState errors, and rejects -1 IDs', async () => {
+  const conn = await connect({ apiBaseUrl: 'https://api.quickship.no/api/v1', goodsOwnerId: 156, authType: 'bearer', password: 'jwt' });
+  assert.equal(conn.headers['user-agent'], 'ReAI-OngoingWMS/1.0');
+  assert.equal(parsePositiveInt(-1), null);
+  assert.equal(parsePositiveInt(0), null);
+  assert.equal(parsePositiveInt(443751), 443751);
+
+  await assert.rejects(
+    () => ongoingRequest('https://api.quickship.no/api/v1/orders', conn.headers, async () =>
+      new Response(JSON.stringify({
+        message: 'The request is invalid.',
+        modelState: { 'm.consignee.postCode': ['Invalid postal code'] },
+      }), { status: 400 }),
+    ),
+    /Invalid postal code/,
+  );
+
+  await assert.rejects(
+    () => ongoingRequest('https://api.quickship.no/api/v1/orders/999', conn.headers, async () =>
+      new Response(JSON.stringify({ message: 'OrderId 999 not found' }), { status: 404 }),
+    ),
+    /OrderId 999 not found/,
+  );
+});
+
+test('inferCarrierCode, extractOngoingTracking, and resolveNonNegativeStock handle real Ongoing schemas', () => {
+  // GetOrderTransporter uses .code / .transporterContract.transporterCode / .name (not .transporterCode)
+  assert.equal(inferCarrierCode({ transporter: { code: 'HELTHJEM_NO', name: 'Helthjem' } }, 'BRING'), 'HELTHJEM');
+  assert.equal(inferCarrierCode({ transporter: { transporterContract: { transporterCode: 'POSTNORD_MYPACK' } } }, 'EXTERNAL'), 'POSTNORD');
+  assert.equal(inferCarrierCode({ transporter: { name: 'Instabox Express' } }, 'EXTERNAL'), 'INSTABOX');
+
+  // shipmentInfo.waybill and shipmentInfo.parcels (skipping return parcels)
+  const tr = extractOngoingTracking({
+    tracking: null,
+    parcels: [{ parcelNumber: 'RET-1', isReturnParcel: true }],
+    shipmentInfo: {
+      waybill: 'SHIP-WB-001',
+      parcels: [
+        { parcelNumber: 'SHIP-PCL-001', isReturnParcel: false },
+        { parcelNumber: 'SHIP-RET-002', isReturnParcel: true },
+      ],
+    },
+    orderInfo: { wayBill: '' },
+  });
+  assert.deepEqual(tr.trackingNumbers, ['SHIP-WB-001', 'SHIP-PCL-001']);
+  assert.equal(tr.trackingUrl, null);
+
+  // Ongoing sellableNumberOfItems can go negative (-3) when orders exceed stock; clamp >= 0 & prefer availableForSaleNumberOfItems
+  assert.equal(resolveNonNegativeStock({ numberOfItems: 0, sellableNumberOfItems: -3, availableForSaleNumberOfItems: 0 }), 0);
+  assert.equal(resolveNonNegativeStock({ numberOfItems: 5, sellableNumberOfItems: -2 }), 0);
+  assert.equal(resolveNonNegativeStock({ numberOfItems: 12, sellableNumberOfItems: 9, availableForSaleNumberOfItems: 9 }), 9);
+});
+
+test('buildOngoingOrderPayload maps ReAI OrderRes totalAmount, VAT, freightPrice, province, internalComment, and Bring productCode', () => {
+  const cfg = {
+    tenantId: 3029, warehouse: 'Quickship', apiBaseUrl: '', goodsOwnerId: 156, authType: 'basic',
+    username: 'API post@aiak.no', password: 'pw', reaiToken: 'tok', ongoingWarehouseId: 6,
+    reaiWarehouseId: 1, orderPrefix: 'REAI-', transporterCode: 'BRING', transporterServiceCode: '',
+    syncArticles: true, syncOrders: true, syncFulfillments: true, syncInventory: false,
+  };
+  const built = buildOngoingOrderPayload(cfg, {
+    picking: {
+      order: { id: 101, number: '2026-101', date: '2026-12-02', delivery: 'shipping' },
+      email: 'post+test@aiak.no',
+      phone: '+4790000101',
+      pickupInstructions: 'Sett ved inngangsdør',
+      lines: [{ orderLineId: 800, variantId: 10, sku: 'MS-0227-202-500', quantity: 2 }],
+    },
+    order: {
+      id: 101, number: '2026-101', date: '2026-12-02', deliveryDate: '2026-12-04',
+      currencyCode: 'NOK', customerId: 88, customerNumber: 'CUST-88',
+      internalComment: 'Pakk med ekstra bobleplast',
+      amounts: { totalAmount: 629, discountedSubTotal: 550, totalVat: 79 },
+      deliveryAddress: {
+        recipientName: 'Kari', addressPart1: 'Storgata 5', postalCode: '0155', city: 'Oslo',
+        province: 'Oslo', countryCode: 'NO', email: 'post+test@aiak.no', mobile: '+4790000101',
+      },
+      lines: [{
+        id: 800, quantity: 2, unitPrice: 239.13, vatRate: 15, vatCode: '31',
+        amounts: { totalAmount: 550, totalExclVatAmount: 478.26, vat: 71.74, vatRate: 15 },
+        discount: 0,
+      }],
+    },
+    shipment: {
+      deliveryMethod: 'pickup_point',
+      pickupProviderId: '121134',
+      carrierCode: 'BRING',
+      productCode: '5800',
+      customerCharge: { amount: 79, currencyCode: 'NOK', state: 'PREPAID' },
+    },
+    weightKgBySku: new Map([['ms-0227-202-500', 0.8]]),
+  });
+  assert.equal(built.payload.customerPrice, 629);
+  assert.equal(built.payload.freightPrice, 79);
+  assert.equal(built.payload.deliveryDate, '2026-12-04T00:00:00Z');
+  assert.equal(built.payload.deliveryInstruction, 'Sett ved inngangsdør');
+  assert.equal(built.payload.warehouseInstruction, 'Pakk med ekstra bobleplast');
+  assert.equal(built.payload.consignee.customerNumber, 'CUST-88');
+  assert.equal(built.payload.consignee.countryStateCode, 'Oslo');
+  assert.deepEqual(built.payload.transporter, { transporterCode: 'BRING', transporterServiceCode: '5800' });
+  assert.deepEqual(built.payload.orderLines[0].vat, { percent: 15, code: '31' });
+  assert.equal(built.payload.orderLines[0].prices.linePrice, 478.26);
+});
+
+test('runFullSync handles partial shipment + Ongoing child backorder (backOrderForOrderId) without prematurely shipping unpicked remainder', async () => {
+  const store = makeMemoryStore();
+  store.upsertOrderSync({
+    reaiOrderId: 66, reaiOrderNumber: '2026-66', ongoingOrderNumber: 'REAI-2026-66', ongoingOrderId: 443754,
+    state: 'SENT', ongoingStatusNumber: 300, ongoingStatusText: 'Til validering', carrierCode: 'BRING',
+    trackingNumbers: [], trackingUrl: null, reaiShipmentId: null, fulfillmentSeq: 0,
+    lineSpecs: [{ orderLineId: 900, variantId: 10, sku: 'MS-0227-202-500', orderedQty: 4, lineOrderedQty: 4, bundleMultiplier: 1 }],
+    fulfilledByOrderLine: {}, lastError: null, updatedAt: new Date().toISOString(),
+  });
+
+  const fulfillments = [];
+  const reportedIds = [];
+  let childShipped = false;
+
+  const reai = {
+    async reaiAll() { return []; },
+    async reaiGet() { throw new Error('Unexpected GET'); },
+    async reaiPost(path, body) {
+      if (path === '/api/orders/66/external-fulfillments') {
+        fulfillments.push(body);
+        return { id: 800 + fulfillments.length, status: 'booked' };
+      }
+      throw new Error(`Unexpected POST ${path}`);
+    },
+  };
+
+  /** @type {import('../worker/lib/api-http.js').FetchLike} */
+  const fetchImpl = async (url, init = {}) => {
+    const u = new URL(String(url));
+    const m = (init.method ?? 'GET').toUpperCase();
+    if (u.pathname.endsWith('/orders/443754') && m === 'GET') {
+      // Parent shipped 2 of 4 bottles (status 450 Sendt)
+      return new Response(JSON.stringify({
+        orderInfo: { orderId: 443754, orderNumber: 'REAI-2026-66', orderStatus: { number: 450, text: 'Sendt' } },
+        transporter: { code: 'BRING' },
+        tracking: [{ waybill: 'WB-PART-1', trackingUrl: 'https://sporing.bring.no/sporing/WB-PART-1' }],
+        orderLines: [{ rowNumber: '900-10', article: { articleNumber: 'MS-0227-202-500' }, orderedNumberOfItems: 4, pickedNumberOfItems: 2 }],
+      }), { status: 200 });
+    }
+    if (u.pathname.endsWith('/orders') && u.searchParams.get('backOrderForOrderId') === '443754' && m === 'GET') {
+      return new Response(JSON.stringify([{
+        orderInfo: {
+          orderId: 443801,
+          orderNumber: 'REAI-2026-66-1',
+          orderStatus: childShipped ? { number: 450, text: 'Sendt' } : { number: 300, text: 'Til validering' },
+          advanced: { backOrderInfo: { backOrderForOrderId: 443754 } },
+        },
+        transporter: { code: 'HELTHJEM' },
+        tracking: childShipped ? [{ waybill: 'WB-PART-2', trackingUrl: 'https://helthjem.no/sporing/WB-PART-2' }] : [],
+        orderLines: [{ rowNumber: '900-10', article: { articleNumber: 'MS-0227-202-500' }, orderedNumberOfItems: 2, pickedNumberOfItems: childShipped ? 2 : 0 }],
+      }]), { status: 200 });
+    }
+    if (u.pathname.endsWith('/orders') && u.searchParams.get('backOrderForOrderId') === '443801' && m === 'GET') {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    const rep = u.pathname.match(/\/orders\/(\d+)\/setReportedNumberOfItemsToPickedNumberOfItems$/);
+    if (rep && m === 'PATCH') {
+      reportedIds.push(Number(rep[1]));
+      return new Response(JSON.stringify({ orderId: Number(rep[1]), message: 'Success' }), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  };
+
+  const cfg = {
+    tenantId: 3029, warehouse: 'Quickship', apiBaseUrl: '', goodsOwnerId: 156, authType: 'basic',
+    username: 'API post@aiak.no', password: 'pw', reaiToken: 'tok', ongoingWarehouseId: 6,
+    reaiWarehouseId: null, orderPrefix: 'REAI-', transporterCode: '', transporterServiceCode: '',
+    syncArticles: false, syncOrders: false, syncFulfillments: true, syncInventory: false,
+  };
+
+  // Tick 1: Parent shipped 2 of 4 -> records 1st partial fulfillment (qty 2), stays PARTIALLY_SHIPPED
+  const r1 = await runFullSync(cfg, reai, store, { fetchImpl });
+  assert.equal(r1.fulfillmentsSent, 1);
+  assert.equal(fulfillments.length, 1);
+  assert.deepEqual(fulfillments[0].lines, [{ orderLineId: 900, quantity: 2 }]);
+  assert.equal(fulfillments[0].trackingNumber, 'WB-PART-1');
+  assert.equal(store.getOrderSync(66).state, 'PARTIALLY_SHIPPED');
+
+  // Tick 2: Child backorder NOT shipped yet -> must NOT prematurely ship remaining 2!
+  const r2 = await runFullSync(cfg, reai, store, { fetchImpl });
+  assert.equal(r2.fulfillmentsSent, 0);
+  assert.equal(fulfillments.length, 1);
+  assert.equal(store.getOrderSync(66).state, 'PARTIALLY_SHIPPED');
+
+  // Tick 3: Child backorder ships remaining 2 via Helthjem -> records 2nd partial fulfillment + marks FULFILLED_IN_REAI
+  childShipped = true;
+  const r3 = await runFullSync(cfg, reai, store, { fetchImpl });
+  assert.equal(r3.fulfillmentsSent, 1);
+  assert.equal(fulfillments.length, 2);
+  assert.deepEqual(fulfillments[1].lines, [{ orderLineId: 900, quantity: 2 }]);
+  assert.equal(fulfillments[1].carrierCode, 'HELTHJEM');
+  assert.equal(fulfillments[1].trackingNumber, 'WB-PART-2');
+  assert.equal(fulfillments[1].trackingUrl, 'https://helthjem.no/sporing/WB-PART-2');
+  assert.equal(store.getOrderSync(66).state, 'FULFILLED_IN_REAI');
+  assert.deepEqual(store.getOrderSync(66).trackingNumbers, ['WB-PART-1', 'WB-PART-2']);
+  assert.ok(reportedIds.includes(443754) && reportedIds.includes(443801));
+});
+
+test('runFullSync batch-polls multiple open orders via orderNumbers, handles RETURNED (800), and clamps negative warehouse stock', async () => {
+  const store = makeMemoryStore();
+  store.upsertOrderSync({
+    reaiOrderId: 71, reaiOrderNumber: '2026-71', ongoingOrderNumber: 'REAI-2026-71', ongoingOrderId: 7101,
+    state: 'SENT', ongoingStatusNumber: 300, ongoingStatusText: 'Til validering', carrierCode: 'BRING',
+    trackingNumbers: [], trackingUrl: null, reaiShipmentId: null, fulfillmentSeq: 0,
+    lineSpecs: [{ orderLineId: 1, variantId: 10, sku: 'SKU-A', orderedQty: 1, lineOrderedQty: 1, bundleMultiplier: 1 }],
+    fulfilledByOrderLine: {}, lastError: null, updatedAt: new Date().toISOString(),
+  });
+  store.upsertOrderSync({
+    reaiOrderId: 72, reaiOrderNumber: '2026-72', ongoingOrderNumber: 'REAI-2026-72', ongoingOrderId: 7102,
+    state: 'SENT', ongoingStatusNumber: 300, ongoingStatusText: 'Til validering', carrierCode: 'BRING',
+    trackingNumbers: [], trackingUrl: null, reaiShipmentId: null, fulfillmentSeq: 0,
+    lineSpecs: [{ orderLineId: 2, variantId: 11, sku: 'SKU-B', orderedQty: 1, lineOrderedQty: 1, bundleMultiplier: 1 }],
+    fulfilledByOrderLine: {}, lastError: null, updatedAt: new Date().toISOString(),
+  });
+
+  let batchCalls = 0;
+  let singleOrderCalls = 0;
+  let reaiOrderDetailCalls = 0;
+  const stockAdjusts = [];
+
+  const reai = {
+    async reaiAll(path) {
+      if (path === '/api/app-commerce/orders') return [{ id: 71, number: '2026-71' }, { id: 72, number: '2026-72' }];
+      return [];
+    },
+    async reaiGet(path) {
+      if (path.startsWith('/api/orders/')) { reaiOrderDetailCalls++; return { id: 71, lifecycle: 'OPEN' }; }
+      if (path === '/api/warehouses/inventory') {
+        return { rows: [{ productId: 100, variantId: 12, sku: 'SKU-FREE', quantityOnHand: 5 }] };
+      }
+      throw new Error(`Unexpected GET ${path}`);
+    },
+    async reaiPost(path, body) {
+      if (path === '/api/warehouses/inventory/adjust') { stockAdjusts.push(body); return { id: 1 }; }
+      throw new Error(`Unexpected POST ${path}`);
+    },
+  };
+
+  /** @type {import('../worker/lib/api-http.js').FetchLike} */
+  const fetchImpl = async (url) => {
+    const u = new URL(String(url));
+    if (u.pathname.endsWith('/orders') && u.searchParams.getAll('orderNumbers').length === 2) {
+      batchCalls++;
+      return new Response(JSON.stringify([
+        { orderInfo: { orderId: 7101, orderNumber: 'REAI-2026-71', orderStatus: { number: 310, text: 'Plukk' } }, orderLines: [] },
+        { orderInfo: { orderId: 7102, orderNumber: 'REAI-2026-72', orderStatus: { number: 800, text: 'Returnert' } }, orderLines: [] },
+      ]), { status: 200 });
+    }
+    if (/\/orders\/\d+$/.test(u.pathname)) {
+      singleOrderCalls++;
+      return new Response('should have used batch', { status: 500 });
+    }
+    if (u.pathname.endsWith('/articles/inventoryPerWarehouse')) {
+      return new Response(JSON.stringify([
+        {
+          articleSystemId: 1,
+          articleNumber: 'SKU-FREE',
+          inventoryPerWarehouse: [{ warehouseId: 6, numberOfItems: 0, sellableNumberOfItems: -3, availableForSaleNumberOfItems: 0 }],
+        },
+      ]), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  };
+
+  const cfg = {
+    tenantId: 3029, warehouse: 'Quickship', apiBaseUrl: '', goodsOwnerId: 156, authType: 'basic',
+    username: 'API post@aiak.no', password: 'pw', reaiToken: 'tok', ongoingWarehouseId: 6,
+    reaiWarehouseId: 1, orderPrefix: 'REAI-', transporterCode: '', transporterServiceCode: '',
+    syncArticles: false, syncOrders: true, syncFulfillments: true, syncInventory: true,
+  };
+
+  const sum = await runFullSync(cfg, reai, store, { fetchImpl });
+  assert.equal(sum.errors.length, 0);
+  assert.equal(batchCalls, 1);
+  assert.equal(singleOrderCalls, 0);
+  assert.equal(reaiOrderDetailCalls, 0); // Skipped because Step 2 saw both orders still open!
+  assert.equal(store.getOrderSync(71).state, 'PICKING');
+  assert.equal(store.getOrderSync(72).state, 'RETURNED');
+  // Negative sellableNumberOfItems (-3) clamped to availableForSaleNumberOfItems (0), so delta = 0 - 5 = -5 (not -8!)
+  assert.equal(stockAdjusts.length, 1);
+  assert.equal(stockAdjusts[0].quantityChange, -5);
 });

@@ -1,7 +1,7 @@
 // @ts-check
 import { connect } from './connection.js';
 import { sampleOrderSync, orderResult } from './orders.js';
-import { fetchAllOngoingArticles } from './sync-engine.js';
+import { fetchAllOngoingArticles, resolveNonNegativeStock } from './sync-engine.js';
 import { readSession, renderConnectPanel } from '../../lib/auth.js';
 import { html, htmlResponse } from '../../lib/html.js';
 import { HttpError, errorResponse, requireSameOrigin } from '../../lib/http.js';
@@ -31,7 +31,7 @@ export async function fetchApi(creds, fetchImpl = fetch) {
       price: Number(a?.customerPrice ?? 0) || 0,
       cost: Number(a?.purchasePrice ?? 0) || 0,
       barcode: String(a?.barCodeInfo?.barCode ?? '').trim(),
-      stock: Number(a?.inventoryInfo?.sellableNumberOfItems ?? a?.inventoryInfo?.numberOfItems ?? 0) || 0,
+      stock: resolveNonNegativeStock(a?.inventoryInfo) ?? 0,
     });
   }
   return out;
@@ -50,6 +50,7 @@ function stateBadge(state) {
   if (state === 'PICKING') return reaiBadge({ text: 'Picking in WMS', tone: 'accent' });
   if (state === 'SENT') return reaiBadge({ text: 'Sent to WMS', tone: 'neutral' });
   if (state === 'CANCELLED') return reaiBadge({ text: 'Cancelled', tone: 'neutral' });
+  if (state === 'RETURNED') return reaiBadge({ text: 'Returned', tone: 'warn' });
   if (state === 'ERROR') return reaiBadge({ text: 'Error', tone: 'danger' });
   return reaiBadge({ text: state, tone: 'neutral' });
 }
@@ -186,7 +187,7 @@ function renderSyncDashboard(status, reaiWarehouses, notice, error) {
           <td>${o.ongoingStatusText || (o.ongoingStatusNumber != null ? String(o.ongoingStatusNumber) : '—')}</td>
           <td class="mono">${o.trackingNumbers.length ? o.trackingNumbers.join(', ') : '—'}</td>
           <td>${stateBadge(o.state)}${o.lastError ? html`<div class="muted-note">${o.lastError}</div>` : ''}</td>
-          <td>${o.state === 'FULFILLED_IN_REAI' || o.state === 'CANCELLED'
+          <td>${o.state === 'FULFILLED_IN_REAI' || o.state === 'CANCELLED' || o.state === 'RETURNED'
             ? html`<span class="muted-note">Done</span>`
             : html`<form hx-post="/app/ongoing-wms/sync/retry" hx-target="#og-sync-panel" hx-swap="outerHTML">
                 <input type="hidden" name="orderId" value="${o.reaiOrderId}">
@@ -357,7 +358,8 @@ export async function handle(request, env) {
           enabled: true,
         });
         const status = await stub.getStatus(session.tenantId);
-        return htmlResponse(renderSyncDashboard(status, warehouses, `Connection verified (${res.statusCount} statuses, ${res.warehouseCount} warehouse(s)). First sync scheduled.`));
+        const ownerSuffix = res.goodsOwnerName ? ` · ${res.goodsOwnerName}${res.isTrainingGoodsOwner ? ' (sandbox)' : ''}` : '';
+        return htmlResponse(renderSyncDashboard(status, warehouses, `Connection verified${ownerSuffix} (${res.statusCount} statuses, ${res.warehouseCount} warehouse(s)). First sync scheduled.`));
       } catch (err) {
         const status = await stub.getStatus(session.tenantId);
         return htmlResponse(renderSyncDashboard(status, warehouses, undefined, err instanceof Error ? err.message : 'Failed to save configuration.'));
