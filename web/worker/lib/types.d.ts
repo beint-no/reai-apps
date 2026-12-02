@@ -1,6 +1,7 @@
 export interface Env {
   ASSETS: Fetcher;
   SVENN_TIMESHEET_WRITE: DurableObjectNamespace<import('../apps/svenn/timesheet-write.js').SvennTimesheetWrite>;
+  ONGOING_WMS_SYNC: DurableObjectNamespace<import('../apps/ongoing-wms/sync-do.js').OngoingWmsSync>;
   REAI_ORIGIN?: string;
   SESSION_SECRET?: string;
 }

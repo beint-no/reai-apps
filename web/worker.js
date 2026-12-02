@@ -51,6 +51,7 @@ import { handle as app_nshift } from './worker/apps/nshift/index.js';
 import { handle as app_odoo } from './worker/apps/odoo/index.js';
 import { handle as app_officernd } from './worker/apps/officernd/index.js';
 import { handle as app_ongoing_wms } from './worker/apps/ongoing-wms/index.js';
+export { OngoingWmsSync } from './worker/apps/ongoing-wms/sync-do.js';
 import { handle as app_opera_cloud } from './worker/apps/opera-cloud/index.js';
 import { handle as app_ordrestyring } from './worker/apps/ordrestyring/index.js';
 import { handle as app_paddle } from './worker/apps/paddle/index.js';

@@ -24,11 +24,13 @@
   },
   "durable_objects": {
     "bindings": [
-      { "name": "SVENN_TIMESHEET_WRITE", "class_name": "SvennTimesheetWrite" }
+      { "name": "SVENN_TIMESHEET_WRITE", "class_name": "SvennTimesheetWrite" },
+      { "name": "ONGOING_WMS_SYNC", "class_name": "OngoingWmsSync" }
     ]
   },
   "migrations": [
-    { "tag": "svenn-timesheet-write-v1", "new_sqlite_classes": ["SvennTimesheetWrite"] }
+    { "tag": "svenn-timesheet-write-v1", "new_sqlite_classes": ["SvennTimesheetWrite"] },
+    { "tag": "ongoing-wms-sync-v1", "new_sqlite_classes": ["OngoingWmsSync"] }
   ],
   "vars": {
     "REAI_ORIGIN": "https://app.reai.no"
