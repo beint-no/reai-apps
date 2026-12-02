@@ -1,9 +1,11 @@
 // @ts-check
-import { connect, ongoingRequest } from './connection.js';
+import { connect, ongoingRequest, parsePositiveInt } from './connection.js';
 import { deterministicUuid, sha256Hex } from './crypto.js';
 
 const ONGOING_PAGE_SIZE = 1000;
 const ONGOING_MAX_PAGES = 10;
+const ONGOING_ORDER_BATCH_SIZE = 50;
+const ONGOING_MAX_BACKORDER_DEPTH = 5;
 const DEFAULT_ORDER_PREFIX = 'REAI-';
 
 /**
@@ -50,7 +52,7 @@ const DEFAULT_ORDER_PREFIX = 'REAI-';
  *   reaiOrderNumber: string,
  *   ongoingOrderNumber: string,
  *   ongoingOrderId: number | null,
- *   state: 'PUSHING' | 'SENT' | 'PICKING' | 'PARTIALLY_SHIPPED' | 'CAPTURE_PENDING' | 'FULFILLED_IN_REAI' | 'CANCELLED' | 'ERROR',
+ *   state: 'PUSHING' | 'SENT' | 'PICKING' | 'PARTIALLY_SHIPPED' | 'CAPTURE_PENDING' | 'FULFILLED_IN_REAI' | 'CANCELLED' | 'RETURNED' | 'ERROR',
  *   ongoingStatusNumber: number | null,
  *   ongoingStatusText: string,
  *   carrierCode: string,
@@ -68,6 +70,7 @@ const DEFAULT_ORDER_PREFIX = 'REAI-';
  *   getArticle(sku: string): ArticleSyncRow | null,
  *   upsertArticle(row: ArticleSyncRow): void,
  *   listOrderSyncs(): OrderSyncRow[],
+ *   listActiveOrderSyncs?(): OrderSyncRow[],
  *   getOrderSync(reaiOrderId: number): OrderSyncRow | null,
  *   upsertOrderSync(row: OrderSyncRow): void,
  *   appendLog(entry: { level: 'info' | 'warn' | 'error', kind: string, message: string, details?: unknown }): void,
@@ -243,19 +246,29 @@ export function extractOngoingTracking(ongoingOrder) {
     addNum(p?.parcelNumber);
     addUrl(p?.tracking?.trackingUrl);
   }
+  addNum(ongoingOrder?.shipmentInfo?.waybill);
+  for (const sp of Array.isArray(ongoingOrder?.shipmentInfo?.parcels) ? ongoingOrder.shipmentInfo.parcels : []) {
+    if (sp?.isReturnParcel) continue;
+    addNum(sp?.parcelNumber);
+  }
   addNum(ongoingOrder?.orderInfo?.wayBill);
   return { trackingNumbers: numbers, trackingUrl };
 }
 
 /**
- * Infers a clean uppercase ReAI carrier code (e.g. `BRING`, `POSTNORD`, `DHL`, `EXTERNAL`) from Ongoing order + shipment context.
+ * Infers a clean uppercase ReAI carrier code (e.g. `BRING`, `POSTNORD`, `DHL`, `HELTHJEM`, `EXTERNAL`)
+ * from Ongoing `GetOrderTransporter` (`code`, `transporterContract.transporterCode`, `transporterName`, `name`) + fallback.
  * @param {any} ongoingOrder
  * @param {string} fallbackCarrier
  */
 export function inferCarrierCode(ongoingOrder, fallbackCarrier) {
+  const tr = ongoingOrder?.transporter;
   const raw = String(
-    ongoingOrder?.transporter?.transporterCode ||
-    ongoingOrder?.transporter?.transporterName ||
+    tr?.code ||
+    tr?.transporterContract?.transporterCode ||
+    tr?.transporterCode ||
+    tr?.transporterName ||
+    tr?.name ||
     fallbackCarrier ||
     'EXTERNAL',
   ).trim().toUpperCase();
@@ -284,7 +297,7 @@ export function buildOngoingOrderPayload(cfg, { picking, order, shipment, weight
   const ongoingOrderNumber = `${prefix}${orderNumberRaw}`.slice(0, 50);
   const goodsOwnerOrderId = `reai:${cfg.tenantId}:${orderId}`;
 
-  const deliveryDateRaw = String(picking?.order?.date ?? order?.date ?? new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const deliveryDateRaw = String(order?.deliveryDate ?? picking?.order?.date ?? order?.date ?? new Date().toISOString().slice(0, 10)).slice(0, 10);
   const shipRec = shipment?.recipient ?? null;
   const delAddr = order?.deliveryAddress ?? null;
 
@@ -296,23 +309,36 @@ export function buildOngoingOrderPayload(cfg, { picking, order, shipment, weight
   const postCode = String(shipRec?.postalCode || delAddr?.postalCode || '0001').trim().slice(0, 20);
   const city = String(shipRec?.city || delAddr?.city || 'Oslo').trim().slice(0, 40);
   const countryCode = String(shipRec?.countryCode || delAddr?.countryCode || 'NO').trim().toUpperCase().slice(0, 2);
+  const countryStateCode = String(delAddr?.province ?? '').trim().slice(0, 50);
 
   const email = String(shipRec?.email || delAddr?.email || picking?.email || order?.customerEmail || '').trim();
   const phone = String(shipRec?.phone || delAddr?.mobile || picking?.phone || '').trim();
   const servicePointCode = String(shipment?.pickupProviderId ?? '').trim();
   const deliveryMethod = String(shipment?.deliveryMethod ?? '').trim().toLowerCase();
-  const orderRemark = String(picking?.notes ?? order?.comment ?? order?.invoiceComment ?? '').trim().slice(0, 500);
+  const orderRemark = String(order?.comment ?? picking?.notes ?? order?.invoiceComment ?? '').trim().slice(0, 500);
+  const deliveryInstruction = String(picking?.pickupInstructions ?? picking?.notes ?? '').trim().slice(0, 500);
+  const warehouseInstruction = String(order?.internalComment ?? '').trim().slice(0, 500);
   const currencyCode = String(order?.currencyCode ?? 'NOK').trim().toUpperCase() || 'NOK';
 
-  /** @type {Map<number, { quantity: number, unitPrice: number, lineTotal: number, totalVat: number, discount: number }>} */
+  /** @type {Map<number, { quantity: number, unitPrice: number, lineTotal: number, lineNet: number, totalVat: number, vatRate: number | null, vatCode: string, discount: number }>} */
   const orderLineById = new Map();
   for (const ol of Array.isArray(order?.lines) ? order.lines : []) {
     if (ol?.id != null) {
+      const qty = Number(ol.quantity ?? 0);
+      const unitPrice = Number(ol.unitPrice ?? 0);
+      const lineTotal = Number(ol.amounts?.totalAmount ?? ol.amounts?.total ?? ol.amounts?.totalExclVatAmount ?? ol.netAmount ?? 0);
+      const lineNet = Number(ol.amounts?.totalExclVatAmount ?? ol.netAmount ?? (unitPrice * qty));
+      const totalVat = Number(ol.amounts?.vat ?? ol.taxAmount ?? 0);
+      const rawVatRate = ol.vatRate ?? ol.amounts?.vatRate;
+      const vatRate = rawVatRate != null && Number.isFinite(Number(rawVatRate)) ? Number(rawVatRate) : null;
       orderLineById.set(Number(ol.id), {
-        quantity: Number(ol.quantity ?? 0),
-        unitPrice: Number(ol.unitPrice ?? 0),
-        lineTotal: Number(ol.amounts?.total ?? ol.amounts?.net ?? 0),
-        totalVat: Number(ol.amounts?.vat ?? 0),
+        quantity: qty,
+        unitPrice,
+        lineTotal,
+        lineNet,
+        totalVat,
+        vatRate,
+        vatCode: String(ol.vatCode ?? '').trim(),
         discount: Number(ol.discount ?? 0),
       });
     }
@@ -368,7 +394,7 @@ export function buildOngoingOrderPayload(cfg, { picking, order, shipment, weight
     if (olMeta && (olMeta.lineTotal > 0 || olMeta.unitPrice > 0)) {
       const split = Math.max(1, componentCountByOrderLine.get(orderLineId) ?? 1);
       const unitCustomerPrice = Math.round(((olMeta.lineTotal > 0 ? olMeta.lineTotal : olMeta.unitPrice * lineOrderedQty) / (qty * split)) * 100) / 100;
-      const lineTotalNet = Math.round(((olMeta.unitPrice * lineOrderedQty) / split) * 100) / 100;
+      const lineTotalNet = Math.round(((olMeta.lineNet > 0 ? olMeta.lineNet : olMeta.unitPrice * lineOrderedQty) / split) * 100) / 100;
       ogLine.prices = {
         linePrice: lineTotalNet,
         customerLinePrice: unitCustomerPrice,
@@ -376,6 +402,12 @@ export function buildOngoingOrderPayload(cfg, { picking, order, shipment, weight
         ...(olMeta.discount > 0 ? { discountPercentage: olMeta.discount } : {}),
         ...(olMeta.totalVat > 0 ? { totalVat: Math.round((olMeta.totalVat / split) * 100) / 100 } : {}),
       };
+      if (olMeta.vatRate !== null && olMeta.vatRate >= 0) {
+        ogLine.vat = {
+          percent: olMeta.vatRate,
+          ...(olMeta.vatCode ? { code: olMeta.vatCode } : {}),
+        };
+      }
       if (countryCode !== 'NO') {
         ogLine.lineTotalCustomsValue = Math.round(unitCustomerPrice * qty * 100) / 100;
       }
@@ -403,10 +435,13 @@ export function buildOngoingOrderPayload(cfg, { picking, order, shipment, weight
     countryCode,
   };
   if (address2) consignee.address2 = address2;
-  if (order?.customerId) consignee.customerNumber = String(order.customerId);
+  if (countryStateCode) consignee.countryStateCode = countryStateCode;
+  const customerNumber = String(order?.customerNumber ?? (order?.customerId != null ? order.customerId : '')).trim();
+  if (customerNumber) consignee.customerNumber = customerNumber.slice(0, 50);
   if (Object.keys(consigneeAdvanced).length > 0) consignee.advanced = consigneeAdvanced;
 
-  const customerTotal = Number(order?.amounts?.total ?? order?.amounts?.gross ?? 0);
+  const customerTotal = Number(order?.amounts?.totalAmount ?? order?.amounts?.total ?? order?.amounts?.gross ?? 0);
+  const freightPrice = Number(shipment?.customerCharge?.amount ?? 0);
   const referenceNumber = String(order?.buyerReference ?? orderNumberRaw).trim().slice(0, 100);
 
   /** @type {Record<string, unknown>} */
@@ -422,6 +457,7 @@ export function buildOngoingOrderPayload(cfg, { picking, order, shipment, weight
     orderLines: ongoingOrderLines,
   };
   if (Number.isFinite(customerTotal) && customerTotal > 0) payload.customerPrice = Math.round(customerTotal * 100) / 100;
+  if (Number.isFinite(freightPrice) && freightPrice > 0) payload.freightPrice = Math.round(freightPrice * 100) / 100;
   if (countryCode !== 'NO') payload.customsInfo = { customsValueCurrencyCode: currencyCode };
   if (cfg.ongoingWarehouseId && cfg.ongoingWarehouseId > 0) payload.warehouseId = cfg.ongoingWarehouseId;
   if (servicePointCode) payload.servicePointCode = servicePointCode;
@@ -429,10 +465,16 @@ export function buildOngoingOrderPayload(cfg, { picking, order, shipment, weight
   if (email) payload.emailNotification = { toBeNotified: true, value: email };
   if (phone) payload.smsNotification = { toBeNotified: true, value: phone };
   if (orderRemark) payload.orderRemark = orderRemark;
+  if (deliveryInstruction) payload.deliveryInstruction = deliveryInstruction;
+  if (warehouseInstruction) payload.warehouseInstruction = warehouseInstruction;
   if (cfg.transporterCode) {
     /** @type {Record<string, string>} */
     const transporter = { transporterCode: cfg.transporterCode };
-    if (cfg.transporterServiceCode) transporter.transporterServiceCode = cfg.transporterServiceCode;
+    const shipCarrier = String(shipment?.carrierCode ?? '').trim().toUpperCase();
+    const shipProductCode = String(shipment?.productCode ?? '').trim();
+    const serviceCode = cfg.transporterServiceCode ||
+      (shipProductCode && (!shipCarrier || cfg.transporterCode.toUpperCase().includes(shipCarrier)) ? shipProductCode : '');
+    if (serviceCode) transporter.transporterServiceCode = serviceCode;
     payload.transporter = transporter;
   }
 
@@ -443,6 +485,23 @@ export function buildOngoingOrderPayload(cfg, { picking, order, shipment, weight
     lineSpecs,
     payload,
   };
+}
+
+/**
+ * Resolves a non-negative integer sellable stock count from Ongoing `inventoryInfo` or `inventoryPerWarehouse` entry.
+ * Prefers `availableForSaleNumberOfItems` (clamped >= 0) because Ongoing's `sellableNumberOfItems` goes negative when
+ * open orders exceed stock on hand.
+ * @param {any} inv
+ * @returns {number | null}
+ */
+export function resolveNonNegativeStock(inv) {
+  if (!inv || typeof inv !== 'object') return null;
+  if (inv.availableForSaleNumberOfItems != null && Number.isFinite(Number(inv.availableForSaleNumberOfItems))) {
+    return Math.max(0, Math.round(Number(inv.availableForSaleNumberOfItems)));
+  }
+  const raw = inv.sellableNumberOfItems ?? inv.numberOfItems;
+  if (raw == null || !Number.isFinite(Number(raw))) return null;
+  return Math.max(0, Math.round(Number(raw)));
 }
 
 /**
@@ -470,6 +529,117 @@ export async function fetchAllOngoingArticles(baseUrl, goodsOwnerId, headers, fe
     from = next;
   }
   return all;
+}
+
+/**
+ * Lists warehouse-scoped inventory from Ongoing `GET /articles/inventoryPerWarehouse` using `articleSystemIdFrom` pagination.
+ * @param {string} baseUrl
+ * @param {number} goodsOwnerId
+ * @param {number} warehouseId
+ * @param {Record<string, string>} headers
+ * @param {import('../../lib/api-http.js').FetchLike} fetchImpl
+ * @returns {Promise<Map<string, number>>} SKU (lowercase) -> non-negative available-for-sale stock
+ */
+export async function fetchOngoingInventoryPerWarehouse(baseUrl, goodsOwnerId, warehouseId, headers, fetchImpl = fetch) {
+  /** @type {Map<string, number>} */
+  const stockBySku = new Map();
+  let from = 0;
+  for (let page = 0; page < ONGOING_MAX_PAGES; page++) {
+    const url = new URL(`${baseUrl}/articles/inventoryPerWarehouse`);
+    url.searchParams.set('goodsOwnerId', String(goodsOwnerId));
+    url.searchParams.set('warehouseIds', String(warehouseId));
+    url.searchParams.set('articleSystemIdFrom', String(from));
+    url.searchParams.set('maxArticlesToGet', String(ONGOING_PAGE_SIZE));
+    const items = await ongoingRequest(url.toString(), headers, fetchImpl);
+    const list = Array.isArray(items) ? items : [];
+    for (const a of list) {
+      const sku = String(a?.articleNumber ?? '').trim().toLowerCase();
+      if (!sku) continue;
+      const perWh = Array.isArray(a?.inventoryPerWarehouse) ? a.inventoryPerWarehouse : [];
+      const whEntry = perWh.find((/** @type {any} */ w) => Number(w?.warehouseId) === warehouseId) ?? perWh[0];
+      const stock = resolveNonNegativeStock(whEntry);
+      if (stock !== null) stockBySku.set(sku, stock);
+    }
+    if (list.length < ONGOING_PAGE_SIZE) return stockBySku;
+    const next = Math.max(...list.map((a) => Number(a?.articleSystemId ?? 0))) + 1;
+    if (!(next > from)) break;
+    from = next;
+  }
+  return stockBySku;
+}
+
+/**
+ * Batch-fetches Ongoing orders by `orderNumbers` (chunks of 50) to avoid N+1 requests and Worker subrequest limits.
+ * @param {string} baseUrl
+ * @param {number} goodsOwnerId
+ * @param {string[]} orderNumbers
+ * @param {Record<string, string>} headers
+ * @param {import('../../lib/api-http.js').FetchLike} fetchImpl
+ * @returns {Promise<{ byOrderId: Map<number, any>, byOrderNumber: Map<string, any> }>}
+ */
+async function batchFetchOngoingOrders(baseUrl, goodsOwnerId, orderNumbers, headers, fetchImpl) {
+  /** @type {Map<number, any>} */
+  const byOrderId = new Map();
+  /** @type {Map<string, any>} */
+  const byOrderNumber = new Map();
+  const unique = [...new Set(orderNumbers.map((s) => s.trim()).filter(Boolean))];
+  for (let i = 0; i < unique.length; i += ONGOING_ORDER_BATCH_SIZE) {
+    const chunk = unique.slice(i, i + ONGOING_ORDER_BATCH_SIZE);
+    const url = new URL(`${baseUrl}/orders`);
+    url.searchParams.set('goodsOwnerId', String(goodsOwnerId));
+    for (const num of chunk) url.searchParams.append('orderNumbers', num);
+    try {
+      const res = await ongoingRequest(url.toString(), headers, fetchImpl);
+      if (!Array.isArray(res)) continue;
+      for (const o of res) {
+        const oid = parsePositiveInt(o?.orderInfo?.orderId);
+        if (oid) byOrderId.set(oid, o);
+        const onum = String(o?.orderInfo?.orderNumber ?? '').trim();
+        if (onum) byOrderNumber.set(onum, o);
+      }
+    } catch {
+      // Fall back to per-order GET /orders/{id} in caller.
+    }
+  }
+  return { byOrderId, byOrderNumber };
+}
+
+/**
+ * Walks Ongoing's child backorder chain (`GET /orders?backOrderForOrderId=...`) created on partial shipments (restordre).
+ * @param {string} baseUrl
+ * @param {number} goodsOwnerId
+ * @param {number} rootOrderId
+ * @param {Record<string, string>} headers
+ * @param {import('../../lib/api-http.js').FetchLike} fetchImpl
+ * @returns {Promise<any[]>}
+ */
+async function fetchOngoingBackorderChain(baseUrl, goodsOwnerId, rootOrderId, headers, fetchImpl) {
+  /** @type {any[]} */
+  const children = [];
+  const seen = new Set([rootOrderId]);
+  const queue = [rootOrderId];
+  while (queue.length > 0 && children.length < ONGOING_MAX_BACKORDER_DEPTH) {
+    const parentId = queue.shift();
+    if (!parentId) break;
+    const url = new URL(`${baseUrl}/orders`);
+    url.searchParams.set('goodsOwnerId', String(goodsOwnerId));
+    url.searchParams.set('backOrderForOrderId', String(parentId));
+    try {
+      const res = await ongoingRequest(url.toString(), headers, fetchImpl);
+      if (!Array.isArray(res)) continue;
+      for (const o of res) {
+        const cid = parsePositiveInt(o?.orderInfo?.orderId);
+        if (!cid || seen.has(cid)) continue;
+        seen.add(cid);
+        children.push(o);
+        queue.push(cid);
+        if (children.length >= ONGOING_MAX_BACKORDER_DEPTH) break;
+      }
+    } catch {
+      break;
+    }
+  }
+  return children;
 }
 
 /**
@@ -541,7 +711,10 @@ export async function runFullSync(cfg, reai, store, opts = {}) {
       return;
     }
     const res = await ongoingRequest(`${api.baseUrl}/articles`, api.headers, fetchImpl, { method: 'PUT', body: payload });
-    const articleSystemId = Number(res?.articleSystemId ?? existing?.ongoingArticleSystemId ?? 0) || null;
+    const articleSystemId = parsePositiveInt(res?.articleSystemId) ?? existing?.ongoingArticleSystemId ?? null;
+    if (!articleSystemId) {
+      throw new Error(`Ongoing WMS did not return a valid articleSystemId for ${v.sku}: ${String(res?.message ?? 'unknown error')}`);
+    }
     store.upsertArticle({
       sku: v.sku,
       reaiVariantId: v.variantId,
@@ -573,13 +746,19 @@ export async function runFullSync(cfg, reai, store, opts = {}) {
     }
   }
 
+  // Track currently open ReAI shipping order IDs so Step 3 avoids unnecessary ReAI GET /api/orders/{id} calls
+  /** @type {Set<number> | null} */
+  let openReaiShippingOrderIds = null;
+
   // 2. Push Shipping Orders (ReAI -> Ongoing)
   if (cfg.syncOrders && allow('orders')) {
     try {
       const queue = await reai.reaiAll('/api/app-commerce/orders', { delivery: 'shipping' });
+      openReaiShippingOrderIds = new Set();
       for (const item of queue) {
-        const orderId = Number(item?.id);
-        if (!Number.isSafeInteger(orderId) || orderId <= 0) continue;
+        const orderId = parsePositiveInt(item?.id);
+        if (!orderId) continue;
+        openReaiShippingOrderIds.add(orderId);
         if (opts.retryOrderId && opts.retryOrderId !== orderId) continue;
 
         const existing = store.getOrderSync(orderId);
@@ -627,19 +806,20 @@ export async function runFullSync(cfg, reai, store, opts = {}) {
           const lookupUrl = `${api.baseUrl}/orders?${new URLSearchParams({ goodsOwnerId: String(api.goodsOwnerId), orderNumber: built.ongoingOrderNumber })}`;
           const found = await ongoingRequest(lookupUrl, api.headers, fetchImpl);
           let ogOrder = Array.isArray(found) && found.length === 1 ? found[0] : null;
-          let ongoingOrderId = Number(ogOrder?.orderInfo?.orderId ?? 0) || null;
+          let ongoingOrderId = parsePositiveInt(ogOrder?.orderInfo?.orderId);
 
           if (!ongoingOrderId) {
             const receipt = await ongoingRequest(`${api.baseUrl}/orders`, api.headers, fetchImpl, { method: 'PUT', body: built.payload });
-            ongoingOrderId = Number(receipt?.orderId ?? 0) || null;
+            ongoingOrderId = parsePositiveInt(receipt?.orderId);
             if (!ongoingOrderId) {
-              throw new Error(`Ongoing did not return an orderId for ${built.ongoingOrderNumber}.`);
+              const detail = typeof receipt?.message === 'string' && receipt.message.trim() ? `: ${receipt.message.trim()}` : '';
+              throw new Error(`Ongoing did not return a valid orderId for ${built.ongoingOrderNumber}${detail}.`);
             }
             const verified = await ongoingRequest(lookupUrl, api.headers, fetchImpl);
             ogOrder = Array.isArray(verified) && verified.length === 1 ? verified[0] : null;
           }
 
-          const statusNum = Number(ogOrder?.orderInfo?.orderStatus?.number ?? 300) || 300;
+          const statusNum = parsePositiveInt(ogOrder?.orderInfo?.orderStatus?.number) ?? 300;
           const statusText = String(ogOrder?.orderInfo?.orderStatus?.text ?? 'Sent');
           store.upsertOrderSync({
             reaiOrderId: orderId,
@@ -652,7 +832,7 @@ export async function runFullSync(cfg, reai, store, opts = {}) {
             carrierCode: built.carrierCode,
             trackingNumbers: [],
             trackingUrl: null,
-            reaiShipmentId: checkoutShipment?.id ? Number(checkoutShipment.id) : null,
+            reaiShipmentId: parsePositiveInt(checkoutShipment?.id),
             fulfillmentSeq: existing?.fulfillmentSeq ?? 0,
             lineSpecs: built.lineSpecs,
             fulfilledByOrderLine: existing?.fulfilledByOrderLine ?? {},
@@ -698,11 +878,25 @@ export async function runFullSync(cfg, reai, store, opts = {}) {
 
   // 3. Poll Ongoing Orders & Write Back Fulfillments / Tracking to ReAI
   if (cfg.syncFulfillments && allow('fulfillments')) {
-    const tracked = store.listOrderSyncs().filter(
-      (row) => row.ongoingOrderId && row.state !== 'FULFILLED_IN_REAI' && row.state !== 'CANCELLED',
+    const activeRows = store.listActiveOrderSyncs ? store.listActiveOrderSyncs() : store.listOrderSyncs();
+    const tracked = activeRows.filter(
+      (row) => row.ongoingOrderId && row.state !== 'FULFILLED_IN_REAI' && row.state !== 'CANCELLED' && row.state !== 'RETURNED',
     );
-    for (const row of tracked) {
-      if (opts.retryOrderId && opts.retryOrderId !== row.reaiOrderId) continue;
+    const pollTargets = tracked.filter((row) => !opts.retryOrderId || opts.retryOrderId === row.reaiOrderId);
+    const nonCaptureTargets = pollTargets.filter((row) => !(row.state === 'CAPTURE_PENDING' && row.reaiShipmentId));
+
+    // Batch-fetch via GET /orders?orderNumbers=... when polling 2+ orders to avoid N+1 requests
+    const batchResult = nonCaptureTargets.length >= 2
+      ? await batchFetchOngoingOrders(
+          api.baseUrl,
+          api.goodsOwnerId,
+          nonCaptureTargets.map((r) => r.ongoingOrderNumber),
+          api.headers,
+          fetchImpl,
+        )
+      : { byOrderId: new Map(), byOrderNumber: new Map() };
+
+    for (const row of pollTargets) {
       try {
         // If ReAI is waiting on Adyen payment capture, check the ReAI shipment first!
         if (row.state === 'CAPTURE_PENDING' && row.reaiShipmentId) {
@@ -737,11 +931,17 @@ export async function runFullSync(cfg, reai, store, opts = {}) {
           }
         }
 
-        const ogOrder = await ongoingRequest(`${api.baseUrl}/orders/${row.ongoingOrderId}`, api.headers, fetchImpl);
+        const ongoingOrderId = /** @type {number} */ (row.ongoingOrderId);
+        const ogOrder =
+          batchResult.byOrderId.get(ongoingOrderId) ??
+          batchResult.byOrderNumber.get(row.ongoingOrderNumber) ??
+          await ongoingRequest(`${api.baseUrl}/orders/${ongoingOrderId}`, api.headers, fetchImpl);
         const statusNum = Number(ogOrder?.orderInfo?.orderStatus?.number ?? 0);
         const statusText = String(ogOrder?.orderInfo?.orderStatus?.text ?? row.ongoingStatusText ?? '');
-        const { trackingNumbers, trackingUrl } = extractOngoingTracking(ogOrder);
-        const carrierCode = inferCarrierCode(ogOrder, row.carrierCode);
+        const parentTracking = extractOngoingTracking(ogOrder);
+        let trackingNumbers = [...parentTracking.trackingNumbers];
+        let trackingUrl = parentTracking.trackingUrl;
+        let carrierCode = inferCarrierCode(ogOrder, row.carrierCode);
         const ogLines = Array.isArray(ogOrder?.orderLines) ? ogOrder.orderLines : [];
 
         if (statusNum >= 1000) {
@@ -759,11 +959,12 @@ export async function runFullSync(cfg, reai, store, opts = {}) {
           continue;
         }
 
-        // If cancelled in ReAI before the warehouse picked it (status < 400), cancel it in Ongoing too
-        if (statusNum > 0 && statusNum < 400 && row.fulfillmentSeq === 0) {
+        // If cancelled in ReAI before the warehouse picked it (status < 400), cancel it in Ongoing too.
+        // Skip the ReAI lookup when Step 2 just confirmed the order is still open in ReAI's shipping queue.
+        if (statusNum > 0 && statusNum < 400 && row.fulfillmentSeq === 0 && !openReaiShippingOrderIds?.has(row.reaiOrderId)) {
           const reaiOrder = await reai.reaiGet(`/api/orders/${row.reaiOrderId}`).catch(() => null);
           if (String(reaiOrder?.lifecycle ?? '').toUpperCase() === 'CANCELLED') {
-            await ongoingRequest(`${api.baseUrl}/orders/${row.ongoingOrderId}`, api.headers, fetchImpl, { method: 'DELETE' });
+            await ongoingRequest(`${api.baseUrl}/orders/${ongoingOrderId}`, api.headers, fetchImpl, { method: 'DELETE' });
             store.upsertOrderSync({
               ...row,
               state: 'CANCELLED',
@@ -776,7 +977,7 @@ export async function runFullSync(cfg, reai, store, opts = {}) {
             store.appendLog({
               level: 'info',
               kind: 'cancel',
-              message: `Cancelled Ongoing #${row.ongoingOrderId} (${row.ongoingOrderNumber}) after ReAI order cancellation.`,
+              message: `Cancelled Ongoing #${ongoingOrderId} (${row.ongoingOrderNumber}) after ReAI order cancellation.`,
             });
             continue;
           }
@@ -788,7 +989,22 @@ export async function runFullSync(cfg, reai, store, opts = {}) {
             state: 'ERROR',
             ongoingStatusNumber: statusNum,
             ongoingStatusText: statusText || 'Error',
-            lastError: `Ongoing marked order #${row.ongoingOrderId} in Error status (150).`,
+            lastError: `Ongoing marked order #${ongoingOrderId} in Error status (150).`,
+            updatedAt: new Date().toISOString(),
+          });
+          summary.ordersUpdated++;
+          continue;
+        }
+
+        if (statusNum >= 800 && statusNum < 1000) {
+          store.upsertOrderSync({
+            ...row,
+            state: 'RETURNED',
+            ongoingStatusNumber: statusNum,
+            ongoingStatusText: statusText || 'Returned',
+            trackingNumbers,
+            trackingUrl,
+            lastError: null,
             updatedAt: new Date().toISOString(),
           });
           summary.ordersUpdated++;
@@ -798,27 +1014,67 @@ export async function runFullSync(cfg, reai, store, opts = {}) {
         // Shipped or partially shipped (440 Dellevert, 450 Sendt, 500 Hentet)
         const isShippedStatus = statusNum >= 440 && statusNum < 800;
         if (isShippedStatus) {
-          let newLines = computeNewlyShippableOrderLines(row.lineSpecs, row.fulfilledByOrderLine, ogLines);
-          // Fallback: if Ongoing moved to >= 450 (Sendt/Hentet) with 0 pickedNumberOfItems (e.g. manual status bump in sandbox),
-          // ship any remaining unfulfilled order lines so test & real workflows never stall.
-          if (newLines.length === 0 && statusNum >= 450) {
+          /** @type {any[]} */
+          const allShippedLines = [...ogLines];
+          /** @type {number[]} */
+          const shippedOrderIdsToReport = [ongoingOrderId];
+
+          let newLines = computeNewlyShippableOrderLines(row.lineSpecs, row.fulfilledByOrderLine, allShippedLines);
+          const projectedFulfilled = { ...row.fulfilledByOrderLine };
+          for (const l of newLines) {
+            projectedFulfilled[String(l.orderLineId)] = (projectedFulfilled[String(l.orderLineId)] ?? 0) + l.quantity;
+          }
+
+          // When Ongoing partially ships an order, it spawns child backorders linked via `backOrderForOrderId`.
+          // Follow the backorder chain whenever lines remain unfulfilled so restordre parcels sync automatically.
+          let shipmentTrackingNumber = trackingNumbers[0] ?? null;
+          let shipmentTrackingUrl = trackingUrl;
+          if (!isOrderFullyFulfilled(row.lineSpecs, projectedFulfilled)) {
+            const backorders = await fetchOngoingBackorderChain(api.baseUrl, api.goodsOwnerId, ongoingOrderId, api.headers, fetchImpl);
+            const shippedBackorders = backorders.filter((bo) => {
+              const s = Number(bo?.orderInfo?.orderStatus?.number ?? 0);
+              return s >= 440 && s < 800;
+            });
+            for (const bo of shippedBackorders) {
+              const boId = parsePositiveInt(bo?.orderInfo?.orderId);
+              if (boId) shippedOrderIdsToReport.push(boId);
+              if (Array.isArray(bo?.orderLines)) allShippedLines.push(...bo.orderLines);
+              const boTrack = extractOngoingTracking(bo);
+              for (const n of boTrack.trackingNumbers) {
+                if (!trackingNumbers.includes(n)) trackingNumbers.push(n);
+              }
+              if (boTrack.trackingNumbers[0]) shipmentTrackingNumber = boTrack.trackingNumbers[0];
+              if (boTrack.trackingUrl) {
+                shipmentTrackingUrl = boTrack.trackingUrl;
+                trackingUrl = boTrack.trackingUrl;
+              }
+              if (bo?.transporter) carrierCode = inferCarrierCode(bo, carrierCode);
+            }
+            if (shippedBackorders.length > 0) {
+              newLines = computeNewlyShippableOrderLines(row.lineSpecs, row.fulfilledByOrderLine, allShippedLines);
+            }
+          }
+
+          // Manual sandbox status-bump fallback ONLY when Ongoing has 0 picked items across all lines AND nothing was shipped yet.
+          // Never trigger on a partially picked order (otherwise unshipped backorder lines would be marked shipped prematurely!).
+          const totalPicked = allShippedLines.reduce((sum, l) => sum + Math.max(0, Number(l?.pickedNumberOfItems ?? 0) || 0), 0);
+          if (newLines.length === 0 && statusNum >= 450 && row.fulfillmentSeq === 0 && totalPicked === 0) {
             newLines = remainingUnfulfilledOrderLines(row.lineSpecs, row.fulfilledByOrderLine);
           }
 
           if (newLines.length > 0) {
             const nextSeq = row.fulfillmentSeq + 1;
-            const requestId = await deterministicUuid(['ongoing-fulfill-v1', cfg.tenantId, row.reaiOrderId, row.ongoingOrderId, nextSeq]);
-            const primaryTracking = trackingNumbers[0] ?? null;
+            const requestId = await deterministicUuid(['ongoing-fulfill-v1', cfg.tenantId, row.reaiOrderId, ongoingOrderId, nextSeq]);
             const providerShipmentId = nextSeq === 1
-              ? `ongoing-${cfg.goodsOwnerId}-${row.ongoingOrderId}`
-              : `ongoing-${cfg.goodsOwnerId}-${row.ongoingOrderId}-${nextSeq}`;
+              ? `ongoing-${cfg.goodsOwnerId}-${ongoingOrderId}`
+              : `ongoing-${cfg.goodsOwnerId}-${ongoingOrderId}-${nextSeq}`;
 
             const reaiShip = await reai.reaiPost(`/api/orders/${row.reaiOrderId}/external-fulfillments`, {
               requestId,
               carrierCode,
               providerShipmentId,
-              ...(primaryTracking ? { trackingNumber: primaryTracking } : {}),
-              ...(trackingUrl ? { trackingUrl } : {}),
+              ...(shipmentTrackingNumber ? { trackingNumber: shipmentTrackingNumber } : {}),
+              ...(shipmentTrackingUrl ? { trackingUrl: shipmentTrackingUrl } : {}),
               lines: newLines,
               notifyCustomer: true,
             });
@@ -833,15 +1089,16 @@ export async function runFullSync(cfg, reai, store, opts = {}) {
               ? 'CAPTURE_PENDING'
               : (allDone ? 'FULFILLED_IN_REAI' : 'PARTIALLY_SHIPPED');
 
+            const mergedTracking = [...new Set([...row.trackingNumbers, ...trackingNumbers])];
             store.upsertOrderSync({
               ...row,
               state: nextState,
               ongoingStatusNumber: statusNum,
               ongoingStatusText: statusText,
               carrierCode,
-              trackingNumbers,
-              trackingUrl,
-              reaiShipmentId: Number(reaiShip?.id ?? row.reaiShipmentId ?? 0) || null,
+              trackingNumbers: mergedTracking,
+              trackingUrl: shipmentTrackingUrl ?? row.trackingUrl,
+              reaiShipmentId: parsePositiveInt(reaiShip?.id) ?? row.reaiShipmentId,
               fulfillmentSeq: nextSeq,
               fulfilledByOrderLine: updatedFulfilled,
               lastError: null,
@@ -850,19 +1107,21 @@ export async function runFullSync(cfg, reai, store, opts = {}) {
             summary.fulfillmentsSent++;
             if (shipStatus === 'booked') summary.fulfillmentsConfirmed++;
 
-            // Acknowledge reported picked quantities back to Ongoing (best-effort)
-            await ongoingRequest(
-              `${api.baseUrl}/orders/${row.ongoingOrderId}/setReportedNumberOfItemsToPickedNumberOfItems`,
-              api.headers,
-              fetchImpl,
-              { method: 'PATCH' },
-            ).catch(() => null);
+            // Acknowledge reported picked quantities back to Ongoing for parent + any shipped backorders (best-effort)
+            for (const repId of shippedOrderIdsToReport) {
+              await ongoingRequest(
+                `${api.baseUrl}/orders/${repId}/setReportedNumberOfItemsToPickedNumberOfItems`,
+                api.headers,
+                fetchImpl,
+                { method: 'PATCH' },
+              ).catch(() => null);
+            }
 
             store.appendLog({
               level: 'info',
               kind: 'fulfillment',
               message: `Recorded ReAI external fulfillment #${reaiShip?.id ?? '?'} (${shipStatus}) for ${row.ongoingOrderNumber}` +
-                (primaryTracking ? ` · tracking ${primaryTracking}` : ''),
+                (shipmentTrackingNumber ? ` · tracking ${shipmentTrackingNumber}` : ''),
             });
             continue;
           }
@@ -876,8 +1135,8 @@ export async function runFullSync(cfg, reai, store, opts = {}) {
             ongoingStatusNumber: statusNum,
             ongoingStatusText: statusText,
             carrierCode,
-            trackingNumbers,
-            trackingUrl,
+            trackingNumbers: [...new Set([...row.trackingNumbers, ...trackingNumbers])],
+            trackingUrl: trackingUrl ?? row.trackingUrl,
             lastError: null,
             updatedAt: new Date().toISOString(),
           });
@@ -896,39 +1155,49 @@ export async function runFullSync(cfg, reai, store, opts = {}) {
     }
   }
 
-  // 4. Optional Stock Sync (Ongoing sellable inventory -> ReAI warehouse inventory adjust)
+  // 4. Optional Stock Sync (Ongoing warehouse available-for-sale stock -> ReAI warehouse inventory adjust)
   if (cfg.syncInventory && cfg.reaiWarehouseId && allow('inventory')) {
     try {
-      const [ogArticles, reaiInv] = await Promise.all([
-        fetchAllOngoingArticles(api.baseUrl, api.goodsOwnerId, api.headers, fetchImpl),
+      const [ogStockBySku, reaiInv] = await Promise.all([
+        cfg.ongoingWarehouseId && cfg.ongoingWarehouseId > 0
+          ? fetchOngoingInventoryPerWarehouse(api.baseUrl, api.goodsOwnerId, cfg.ongoingWarehouseId, api.headers, fetchImpl)
+          : fetchAllOngoingArticles(api.baseUrl, api.goodsOwnerId, api.headers, fetchImpl).then((articles) => {
+              /** @type {Map<string, number>} */
+              const m = new Map();
+              for (const a of articles) {
+                const sku = String(a?.articleNumber ?? '').trim().toLowerCase();
+                if (!sku || a?.isActive === false) continue;
+                const stock = resolveNonNegativeStock(a?.inventoryInfo);
+                if (stock !== null) m.set(sku, stock);
+              }
+              return m;
+            }),
         reai.reaiGet('/api/warehouses/inventory', { warehouseId: String(cfg.reaiWarehouseId) }),
       ]);
       // Avoid adjusting SKUs that have open in-flight orders currently picking/unsent
       const inflightSkus = new Set();
-      for (const o of store.listOrderSyncs()) {
-        if (o.state === 'FULFILLED_IN_REAI' || o.state === 'CANCELLED') continue;
+      const activeForStock = store.listActiveOrderSyncs ? store.listActiveOrderSyncs() : store.listOrderSyncs();
+      for (const o of activeForStock) {
+        if (o.state === 'FULFILLED_IN_REAI' || o.state === 'CANCELLED' || o.state === 'RETURNED') continue;
         for (const l of o.lineSpecs) inflightSkus.add(l.sku.toLowerCase());
       }
-      /** @type {Map<string, { productId: number, variantId: number, qtyOnHand: number }>} */
+      /** @type {Map<string, { sku: string, productId: number, variantId: number, qtyOnHand: number }>} */
       const reaiBySku = new Map();
       for (const r of Array.isArray(reaiInv?.rows) ? reaiInv.rows : []) {
-        const sku = String(r?.sku ?? '').trim().toLowerCase();
-        if (sku && r?.variantId && r?.productId) {
-          reaiBySku.set(sku, { productId: Number(r.productId), variantId: Number(r.variantId), qtyOnHand: Number(r.quantityOnHand ?? 0) });
+        const sku = String(r?.sku ?? '').trim();
+        const key = sku.toLowerCase();
+        if (key && r?.variantId && r?.productId) {
+          reaiBySku.set(key, { sku, productId: Number(r.productId), variantId: Number(r.variantId), qtyOnHand: Number(r.quantityOnHand ?? 0) });
         }
       }
-      for (const a of ogArticles) {
-        const sku = String(a?.articleNumber ?? '').trim();
-        if (!sku || a?.isActive === false) continue;
-        if (inflightSkus.has(sku.toLowerCase())) continue;
-        const reaiRow = reaiBySku.get(sku.toLowerCase());
+      for (const [skuKey, ogStock] of ogStockBySku.entries()) {
+        if (inflightSkus.has(skuKey)) continue;
+        const reaiRow = reaiBySku.get(skuKey);
         if (!reaiRow) continue;
-        const ogStock = Math.round(Number(a?.inventoryInfo?.sellableNumberOfItems ?? a?.inventoryInfo?.numberOfItems ?? 0));
-        if (!Number.isFinite(ogStock)) continue;
         const delta = ogStock - Math.round(reaiRow.qtyOnHand);
         if (delta === 0) continue;
 
-        const existingArt = store.getArticle(sku);
+        const existingArt = store.getArticle(reaiRow.sku);
         const requestId = await deterministicUuid([
           'ongoing-stock-v1', cfg.tenantId, cfg.reaiWarehouseId, reaiRow.variantId, Math.round(reaiRow.qtyOnHand), ogStock,
         ]);
