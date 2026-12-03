@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "dependencies": {
     "net11.0-windows10.0.26100": {
       "Microsoft.Web.WebView2": {
@@ -10,15 +10,15 @@
       },
       "Microsoft.Windows.SDK.BuildTools": {
         "type": "Direct",
-        "requested": "[10.0.28000.2957, )",
-        "resolved": "10.0.28000.2957",
-        "contentHash": "nTsRheC9AO+if3BykWkRJ4QXkIMfkqufnBFPIcSEOj7rnX60fqiGrORnxzVFnIXJvsMIjlDOvs/K5EzMLA2RKQ=="
+        "requested": "[10.0.28000.3231, )",
+        "resolved": "10.0.28000.3231",
+        "contentHash": "Dhd/fRMkLrnTMae2lcFbcjjoxv71vNTmNVjQSdxQp4H2rwXnRz7jpSDsY1v3aCRW5BxrtvI3Uz9puWJ3jfvNdw=="
       },
       "Microsoft.Windows.SDK.BuildTools.MSIX": {
         "type": "Direct",
-        "requested": "[1.7.261119100, )",
-        "resolved": "1.7.261119100",
-        "contentHash": "WC41+SQVDLfSh7BrMm5bxkHDp7CYAoD+S/Cp8z91/LcHfxnbNCyiUn0lnNAy4I1TnE3n0d09O2mtBmU9Nq9SNg=="
+        "requested": "[1.7.261201100, )",
+        "resolved": "1.7.261201100",
+        "contentHash": "NbBn8za/TU2mVaUM+CfS98P5F0pIFLTUrDyRFV42zVw3cSUBqd+H+Q7tJm4esrKaADGRjB1ETLr8UUqruAt5bg=="
       },
       "Microsoft.WindowsAppSDK.InteractiveExperiences": {
         "type": "Direct",
@@ -93,6 +93,28 @@
       },
       "reai.shipping.core": {
         "type": "Project"
+      }
+    },
+    "net11.0-windows10.0.26100/linux-x64": {
+      "Microsoft.Web.WebView2": {
+        "type": "Direct",
+        "requested": "[1.0.4370.26, )",
+        "resolved": "1.0.4370.26",
+        "contentHash": "fCmdjhw8Gg+cbvEkyF+ygObcByFk35WVxTUmLkjSwjhDuLg4V9P7EVPn3rj3g9M2I3WHes/efHS2tIpGX/NCEA=="
+      },
+      "Microsoft.Win32.SystemEvents": {
+        "type": "Transitive",
+        "resolved": "11.0.0",
+        "contentHash": "cI7p6SRuPcNTsgoryUpb367r1DhE+69l5XZeAS1UmyU293gwkguh2LPMiCg0YlZUZxBx0CPfXqI59Q/20Dlnvg=="
+      },
+      "Microsoft.WindowsAppSDK.Foundation": {
+        "type": "Transitive",
+        "resolved": "2.7.0",
+        "contentHash": "20RAdyrhDL5i5T1kHaIWzDf8oDQ8SiKSCuAVje0Y4zFKLO/OSlxoTl2omjl43CEvEbRm7A+T6CxxfjUtj6rTjA==",
+        "dependencies": {
+          "Microsoft.WindowsAppSDK.Base": "[2.7.0, 3.0.0)",
+          "Microsoft.WindowsAppSDK.InteractiveExperiences": "[2.7.0, 3.0.0)"
+        }
       }
     },
     "net11.0-windows10.0.26100/win-arm64": {
