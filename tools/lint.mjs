@@ -4,7 +4,7 @@
  *
  * Resolution order:
  *   1. REAI_SITE_LINT_BIN env var (explicit binary override)
- *   2. Local Go source at tools/reai-site-lint/main.go (when inside reai-site-examples)
+ *   2. Local Go source at reai/lint/main.go (when inside reai-site-examples)
  *   3. Cached SHA-256-verified static binary in ~/.cache/reai-site-lint/v<version>/
  *   4. Auto-download pinned binary from beint-no/reai-site-examples GitHub Releases (SHA-256 verified)
  *
@@ -17,30 +17,30 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import os from "node:os";
 import path from "node:path";
 
-const LINT_VERSION = "1.5.1";
+const LINT_VERSION = "2.0.0";
 const LINT_REPO = "beint-no/reai-site-examples";
 
 /** @type {Record<string, { asset: string, sha256: string }>} */
 const TARGETS = {
   "darwin-arm64": {
     asset: "reai-site-lint-darwin-arm64",
-    sha256: "2600a08c22ba263d8e1d69dda296d4e4aaf27c8c28c145bb8502bcdd7b75dc9c",
+    sha256: "1c56fa34b749e74a8b495203a9b34903bfdd05dd33a05dc9465f20eee0148454",
   },
   "darwin-x64": {
     asset: "reai-site-lint-darwin-amd64",
-    sha256: "57c95e46eb2cd3dcbc585fea8066bdc55df399caebe6299ee7d28107b117270f",
+    sha256: "4db4a6afe665c5dd368e588794690a4585e4d074537a100a60c9da678012be3d",
   },
   "linux-x64": {
     asset: "reai-site-lint-linux-amd64",
-    sha256: "41cb3467ec5e276cebcccab45868c35ef76b0129f1f9320ffdbdddf97d758941",
+    sha256: "2ffae3c61a2d59cbaf53ca1c874c540b1d3a7cd6198db109144fd12ae5db80a3",
   },
   "linux-arm64": {
     asset: "reai-site-lint-linux-arm64",
-    sha256: "a581cb3a83a757aa940c80c91cba4da87d3afd2bfad7c5621bf468cac3347514",
+    sha256: "07dc81953c2b1eee7324159ded14d04cc6ff27a3f26d1f04189be202dfb0ac22",
   },
   "win32-x64": {
     asset: "reai-site-lint-windows-amd64.exe",
-    sha256: "ffa8c27594c6545dbcca7350dda92f64c2c3ee63961f9cca14736c054936ff19",
+    sha256: "e464498cb495ad63e2a7c3ca56f557e68378f70f4b0289617f1321d4302a4dae",
   },
 };
 
@@ -69,7 +69,7 @@ if (process.env.REAI_SITE_LINT_BIN) {
 }
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
-const localGoDir = path.join(repoRoot, "tools", "reai-site-lint");
+const localGoDir = path.join(repoRoot, "reai", "lint");
 if (existsSync(path.join(localGoDir, "main.go"))) {
   const goArgs = lintArgs.map((a, i, arr) => {
     const prev = arr[i - 1];
