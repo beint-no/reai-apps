@@ -1,38 +1,29 @@
 ---
-title: "Integrasjon mellom Odoo og regnskap"
-seoTitle: "Odoo fakturaer til ReAI | Gratis integrasjon"
-description: "Hent bokførte kundefakturaer og kreditnotaer fra Odoo via API og importer dem i ReAI med fakturanummer, linjer, MVA og valuta fra Odoo. Gratis og åpen kildekode."
-summary: "Hent bokførte fakturaer og kreditnotaer fra Odoo for en periode og importer dem i ReAI med Odoo-nummeret."
+title: "Odoo og regnskapsintegrasjon"
+seoTitle: "Odoo-fakturaer til ReAI | Gratis integrasjon"
+description: "Importer utstedte norske fakturaer og kreditnotaer fra Odoo til ReAI med original PDF, linjebeløp og MVA. Gratis og åpen kildekode."
+summary: "Bokfør utstedte fakturaer og kreditnotaer fra Odoo i ReAI med original PDF."
 industry: operations
 webAppUrl: /app/odoo/
 sourcePath: web/worker/apps/odoo/
 highlights:
-  - "Leser fakturaer gjennom Odoo sitt JSON-2 API med API-nøkkelen din"
-  - "Beholder fakturanummer, linjer, MVA-sats og valuta fra Odoo"
-  - "Finner kunden på organisasjonsnummer eller e-post, ellers opprettes kunden"
+  - "Bruker JSON-2-API-et i Odoo 20"
+  - "Kontrollerer beløp og norske MVA-koder før bokføring"
+  - "Lagrer original PDF fra Odoo sammen med fakturaen"
 ---
 
-## Dette kommer over i ReAI
+## Hva overføres til ReAI?
 
-Integrasjonen henter bokførte kundefakturaer og kreditnotaer med fakturadato i perioden du velger. Hver faktura blir importert i ReAI med samme nummer som i Odoo og bokført av ReAI. Passer når du selger i Odoo og fører regnskapet i ReAI, eller når du flytter fra Odoo til ReAI.
+Odoo utsteder fakturaen eller kreditnotaen. I ReAI velger du en periode, kontrollerer resultatene og bokfører hvert dokument. Importen beholder fakturanummer, valuta, nettobeløp, MVA-beløp og original PDF. ReAI kan bevare bokførte linjebeløp også når Odoo bruker fire desimaler i enhetsprisen. ReAI bruker sin egen valutakurs på fakturadatoen ved omregning.
 
-| Fra Odoo | I ReAI |
-| --- | --- |
-| Kundefaktura | Importert faktura med nummeret fra Odoo |
-| Kreditnota | Importert kreditnota med negativt beløp |
-| Fakturalinje | Linje uten MVA, med MVA-kode for satsen |
-| Kunde | Eksisterende kunde funnet på organisasjonsnummer eller e-post, ellers ny kunde |
-| Øreavrunding | Avrunding på fakturaen |
+Du kan importere for ett norsk Odoo-selskap om gangen. Importen bruker norske MVA-koder for salg og standard salgskontoer i ReAI. Fakturaer som mangler PDF eller har en MVA-kombinasjon som ikke støttes, får en forklaring i forhåndsvisningen. Match innbetalinger og knytt kreditnotaer til fakturaene i ReAI. Håndter innkjøpsbilag og lager i egne arbeidsflyter.
 
-Utkast, kansellerte fakturaer, leverandørfakturaer og linjer med flere avgifter blir stående i Odoo. Betalinger blir ikke hentet. Avstem dem mot banken i ReAI. Kreditnotaer kobler du til den opprinnelige fakturaen i ReAI.
+## Slik kobler du Odoo til ReAI
 
-## Slik kommer du i gang
+1. Bruk Odoo 20 med norsk regnskapsoppsett. På Odoo Online krever API-tilgang Custom-abonnementet.
+2. Bruk en Odoo-bruker med lesetilgang til selskapets fakturaer og vedlegg. Opprett en nøkkel under **Preferences → Account Security → New API Key** og kopier den.
+3. Finn den numeriske ID-en til det norske selskapet i Odoo. Aktiver utviklermodus, åpne selskapet og velg **View Metadata** i utviklermenyen.
+4. Åpne integrasjonen og velg samme selskap i ReAI. Fyll inn Odoo-adressen, selskaps-ID-en, API-nøkkelen og fakturadatoene. Oppgi databasenavnet hvis adressen brukes av flere databaser.
+5. Kontroller selskapsnavn og beløp. Velg **Import and book** for hvert dokument.
 
-1. Integrasjonen krever Odoo 19 eller nyere. På Odoo Online er eksternt API en del av planen Custom.
-2. I Odoo klikker du på profilbildet ditt øverst til høyre og velger **My Preferences**.
-3. Åpne fanen **Sikkerhet** (Security), klikk **Add API Key**, gi nøkkelen et navn og en varighet, og kopier nøkkelen.
-4. Klikk **Åpne integrasjon**, koble til ReAI og velg selskap.
-5. Fyll inn adressen til Odoo, for eksempel https://firma.odoo.com, databasenavnet hvis serveren har flere databaser, API-nøkkelen og perioden.
-6. Kontroller beløpene og klikk **Import** for hver faktura.
-
-Brukeren som eier nøkkelen, må ha lesetilgang til fakturering i Odoo. Nøkkelen brukes bare til disse forespørslene og lagres aldri.
+Appen bruker API-nøkkelen fra skjemaet i den aktive økten. Integrasjonen har ingen tidsplan eller lagret Odoo-tilkobling.
