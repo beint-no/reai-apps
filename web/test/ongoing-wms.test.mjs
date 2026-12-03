@@ -30,37 +30,37 @@ function makeMemoryStore() {
 }
 
 test('AES-256-GCM credential sealing round-trips and fails on wrong scope/secret', async () => {
-  const sealed = await sealSecret('test-master-secret-32-bytes-long!!', 'tenant:3029', 'super-secret-pass');
+  const sealed = await sealSecret('test-master-secret-32-bytes-long!!', 'tenant:1', 'super-secret-pass');
   assert.notEqual(sealed, 'super-secret-pass');
-  const plain = await unsealSecret('test-master-secret-32-bytes-long!!', 'tenant:3029', sealed);
+  const plain = await unsealSecret('test-master-secret-32-bytes-long!!', 'tenant:1', sealed);
   assert.equal(plain, 'super-secret-pass');
   await assert.rejects(() => unsealSecret('test-master-secret-32-bytes-long!!', 'tenant:9999', sealed));
-  await assert.rejects(() => unsealSecret('different-secret', 'tenant:3029', sealed));
+  await assert.rejects(() => unsealSecret('different-secret', 'tenant:1', sealed));
 });
 
 test('resolveBaseUrl supports Ongoing warehouse and QuickShip custom HTTPS base URL while blocking SSRF', async () => {
-  assert.equal(resolveBaseUrl({ warehouse: 'Quickship', goodsOwnerId: 156, authType: 'basic', password: 'x' }).baseUrl,
-    'https://api.ongoingsystems.se/Quickship/api/v1');
-  assert.equal(resolveBaseUrl({ apiBaseUrl: 'https://api.quickship.no/api/v1/', goodsOwnerId: 156, authType: 'bearer', password: 'jwt' }).baseUrl,
+  assert.equal(resolveBaseUrl({ warehouse: 'Demo3PL', goodsOwnerId: 42, authType: 'basic', password: 'x' }).baseUrl,
+    'https://api.ongoingsystems.se/Demo3PL/api/v1');
+  assert.equal(resolveBaseUrl({ apiBaseUrl: 'https://api.quickship.no/api/v1/', goodsOwnerId: 42, authType: 'bearer', password: 'jwt' }).baseUrl,
     'https://api.quickship.no/api/v1');
-  assert.throws(() => resolveBaseUrl({ apiBaseUrl: 'http://127.0.0.1/api/v1', goodsOwnerId: 156, authType: 'bearer', password: 'jwt' }));
-  const conn = await connect({ apiBaseUrl: 'https://api.quickship.no/api/v1', goodsOwnerId: 156, authType: 'bearer', password: 'jwt-token' });
+  assert.throws(() => resolveBaseUrl({ apiBaseUrl: 'http://127.0.0.1/api/v1', goodsOwnerId: 42, authType: 'bearer', password: 'jwt' }));
+  const conn = await connect({ apiBaseUrl: 'https://api.quickship.no/api/v1', goodsOwnerId: 42, authType: 'bearer', password: 'jwt-token' });
   assert.equal(conn.headers.authorization, 'Bearer jwt-token');
 });
 
 test('extractPhysicalStockVariants skips archived, non-stock, and virtual bundles', () => {
   const variants = extractPhysicalStockVariants([
     {
-      title: 'Oliven Premiér 500ml',
+      title: 'Nordic Oil 500ml',
       stockItem: true,
       archived: false,
-      variants: [{ id: 10, sku: 'MS-0227-202-500', barcode: '7090072900004', weightGrams: 800, sellingPrice: 239.13, costPrice: 100, bundleItems: [] }],
+      variants: [{ id: 10, sku: 'SKU-BOTTLE-A', barcode: '7000000000017', weightGrams: 800, sellingPrice: 239.13, costPrice: 100, bundleItems: [] }],
     },
     {
       title: 'DUO Bundle',
       stockItem: true,
       archived: false,
-      variants: [{ id: 11, sku: '48800998523035', bundleItems: [{ variantId: 10, quantity: 1 }] }],
+      variants: [{ id: 11, sku: 'BUNDLE-DUO-01', bundleItems: [{ variantId: 10, quantity: 1 }] }],
     },
     {
       title: 'Frakt',
@@ -70,7 +70,7 @@ test('extractPhysicalStockVariants skips archived, non-stock, and virtual bundle
     },
   ]);
   assert.equal(variants.length, 1);
-  assert.equal(variants[0].sku, 'MS-0227-202-500');
+  assert.equal(variants[0].sku, 'SKU-BOTTLE-A');
   assert.equal(variants[0].weightKg, 0.8);
 });
 
@@ -122,12 +122,12 @@ test('runFullSync end-to-end: articles -> bundle order with Bring pickup -> capt
       if (path === '/api/products') {
         return [
           {
-            title: 'Premiér 500ml', stockItem: true, archived: false,
-            variants: [{ id: 10, sku: 'MS-0227-202-500', barcode: '7090072900004', weightGrams: 800, sellingPrice: 239.13, bundleItems: [] }],
+            title: 'Bottle A 500ml', stockItem: true, archived: false,
+            variants: [{ id: 10, sku: 'SKU-BOTTLE-A', barcode: '7000000000017', weightGrams: 800, sellingPrice: 239.13, bundleItems: [] }],
           },
           {
-            title: 'Golden 500ml', stockItem: true, archived: false,
-            variants: [{ id: 11, sku: 'MS-2741-202-500', barcode: '7090072900028', weightGrams: 850, sellingPrice: 338.26, bundleItems: [] }],
+            title: 'Bottle B 500ml', stockItem: true, archived: false,
+            variants: [{ id: 11, sku: 'SKU-BOTTLE-B', barcode: '7000000000024', weightGrams: 850, sellingPrice: 338.26, bundleItems: [] }],
           },
         ];
       }
@@ -143,8 +143,8 @@ test('runFullSync end-to-end: articles -> bundle order with Bring pickup -> capt
           email: 'post+test@aiak.no',
           phone: '+4790000000',
           lines: [
-            { orderLineId: 500, variantId: 10, sku: 'MS-0227-202-500', quantity: 1, bundleTitle: 'DUO 2x500ml' },
-            { orderLineId: 500, variantId: 11, sku: 'MS-2741-202-500', quantity: 1, bundleTitle: 'DUO 2x500ml' },
+            { orderLineId: 500, variantId: 10, sku: 'SKU-BOTTLE-A', quantity: 1, bundleTitle: 'DUO 2x500ml' },
+            { orderLineId: 500, variantId: 11, sku: 'SKU-BOTTLE-B', quantity: 1, bundleTitle: 'DUO 2x500ml' },
           ],
         };
       }
@@ -164,7 +164,7 @@ test('runFullSync end-to-end: articles -> bundle order with Bring pickup -> capt
         };
       }
       if (path === '/api/warehouses/inventory') {
-        return { rows: [{ productId: 100, variantId: 10, sku: 'MS-0227-202-500', quantityOnHand: 50 }, { productId: 101, variantId: 11, sku: 'MS-2741-202-500', quantityOnHand: 30 }] };
+        return { rows: [{ productId: 100, variantId: 10, sku: 'SKU-BOTTLE-A', quantityOnHand: 50 }, { productId: 101, variantId: 11, sku: 'SKU-BOTTLE-B', quantityOnHand: 30 }] };
       }
       throw new Error(`Unexpected GET ${path}`);
     },
@@ -190,7 +190,7 @@ test('runFullSync end-to-end: articles -> bundle order with Bring pickup -> capt
     if (u.pathname.endsWith('/articles') && method === 'PUT') {
       const existing = ongoingArticles.get(body.articleNumber);
       const id = existing?.articleSystemId ?? ++nextArticleId;
-      ongoingArticles.set(body.articleNumber, { ...body, articleSystemId: id, inventoryInfo: { sellableNumberOfItems: body.articleNumber === 'MS-0227-202-500' ? 48 : 30 } });
+      ongoingArticles.set(body.articleNumber, { ...body, articleSystemId: id, inventoryInfo: { sellableNumberOfItems: body.articleNumber === 'SKU-BOTTLE-A' ? 48 : 30 } });
       return new Response(JSON.stringify({ articleSystemId: id }), { status: 200 });
     }
     if (u.pathname.endsWith('/articles/inventoryPerWarehouse') && method === 'GET') {
@@ -238,8 +238,8 @@ test('runFullSync end-to-end: articles -> bundle order with Bring pickup -> capt
   };
 
   const cfg = {
-    tenantId: 3029, warehouse: 'Quickship', apiBaseUrl: '', goodsOwnerId: 156, authType: 'basic',
-    username: 'API post@aiak.no', password: 'pw', reaiToken: 'tok', ongoingWarehouseId: 6,
+    tenantId: 1, warehouse: 'Demo3PL', apiBaseUrl: '', goodsOwnerId: 42, authType: 'basic',
+    username: 'API wms-test', password: 'pw', reaiToken: 'tok', ongoingWarehouseId: 6,
     reaiWarehouseId: 1, orderPrefix: 'REAI-', transporterCode: 'BRING', transporterServiceCode: '5800',
     syncArticles: true, syncOrders: true, syncFulfillments: true, syncInventory: true,
   };
@@ -260,7 +260,7 @@ test('runFullSync end-to-end: articles -> bundle order with Bring pickup -> capt
   assert.equal(run2.articlesPushed, 0);
   assert.equal(run2.ordersPushed, 0);
 
-  // QuickShip packs & ships the order with Bring waybill -> status 450 Sendt
+  // 3PL warehouse packs & ships the order with Bring waybill -> status 450 Sendt
   pushed.orderInfo.orderStatus = { number: 450, text: 'Sendt' };
   pushed.orderLines[0].pickedNumberOfItems = 1;
   pushed.orderLines[1].pickedNumberOfItems = 1;
@@ -298,7 +298,7 @@ test('runFullSync end-to-end: articles -> bundle order with Bring pickup -> capt
       order: { id: 99, number: '2026-99', date: '2026-12-02', delivery: 'shipping' },
       email: 'post+test@aiak.no',
       phone: '+4790000099',
-      lines: [{ orderLineId: 700, variantId: 10, sku: 'MS-0227-202-500', quantity: 2 }],
+      lines: [{ orderLineId: 700, variantId: 10, sku: 'SKU-BOTTLE-A', quantity: 2 }],
     },
     order: {
       id: 99, number: '2026-99', date: '2026-12-02', currencyCode: 'NOK', customerId: 88,
@@ -307,7 +307,7 @@ test('runFullSync end-to-end: articles -> bundle order with Bring pickup -> capt
       lines: [{ id: 700, quantity: 2, unitPrice: 239.13, amounts: { total: 550, vat: 71.74 }, discount: 0 }],
     },
     shipment: { deliveryMethod: 'parcel_locker', pickupProviderId: 'PB-123', carrierCode: 'BRING' },
-    weightKgBySku: new Map([['ms-0227-202-500', 0.8]]),
+    weightKgBySku: new Map([['sku-bottle-a', 0.8]]),
   });
   assert.equal(built.payload.consignee.advanced.emailNotification.value, 'post+test@aiak.no');
   assert.equal(built.payload.consignee.advanced.smsNotification.value, '+4790000099');
@@ -351,8 +351,8 @@ test('runFullSync cancels unpicked Ongoing order when ReAI order is cancelled', 
     return new Response('not found', { status: 404 });
   };
   const cfg = {
-    tenantId: 3029, warehouse: 'Quickship', apiBaseUrl: '', goodsOwnerId: 156, authType: 'basic',
-    username: 'API post@aiak.no', password: 'pw', reaiToken: 'tok', ongoingWarehouseId: 6,
+    tenantId: 1, warehouse: 'Demo3PL', apiBaseUrl: '', goodsOwnerId: 42, authType: 'basic',
+    username: 'API wms-test', password: 'pw', reaiToken: 'tok', ongoingWarehouseId: 6,
     reaiWarehouseId: null, orderPrefix: 'REAI-', transporterCode: '', transporterServiceCode: '',
     syncArticles: false, syncOrders: false, syncFulfillments: true, syncInventory: false,
   };
@@ -363,11 +363,11 @@ test('runFullSync cancels unpicked Ongoing order when ReAI order is cancelled', 
 });
 
 test('connection sends User-Agent for QuickShip Cloudflare WAF, flattens modelState errors, and rejects -1 IDs', async () => {
-  const conn = await connect({ apiBaseUrl: 'https://api.quickship.no/api/v1', goodsOwnerId: 156, authType: 'bearer', password: 'jwt' });
+  const conn = await connect({ apiBaseUrl: 'https://api.quickship.no/api/v1', goodsOwnerId: 42, authType: 'bearer', password: 'jwt' });
   assert.equal(conn.headers['user-agent'], 'ReAI-OngoingWMS/1.0');
   assert.equal(parsePositiveInt(-1), null);
   assert.equal(parsePositiveInt(0), null);
-  assert.equal(parsePositiveInt(443751), 443751);
+  assert.equal(parsePositiveInt(900101), 900101);
 
   await assert.rejects(
     () => ongoingRequest('https://api.quickship.no/api/v1/orders', conn.headers, async () =>
@@ -417,8 +417,8 @@ test('inferCarrierCode, extractOngoingTracking, and resolveNonNegativeStock hand
 
 test('buildOngoingOrderPayload maps ReAI OrderRes totalAmount, VAT, freightPrice, province, internalComment, and Bring productCode', () => {
   const cfg = {
-    tenantId: 3029, warehouse: 'Quickship', apiBaseUrl: '', goodsOwnerId: 156, authType: 'basic',
-    username: 'API post@aiak.no', password: 'pw', reaiToken: 'tok', ongoingWarehouseId: 6,
+    tenantId: 1, warehouse: 'Demo3PL', apiBaseUrl: '', goodsOwnerId: 42, authType: 'basic',
+    username: 'API wms-test', password: 'pw', reaiToken: 'tok', ongoingWarehouseId: 6,
     reaiWarehouseId: 1, orderPrefix: 'REAI-', transporterCode: 'BRING', transporterServiceCode: '',
     syncArticles: true, syncOrders: true, syncFulfillments: true, syncInventory: false,
   };
@@ -428,7 +428,7 @@ test('buildOngoingOrderPayload maps ReAI OrderRes totalAmount, VAT, freightPrice
       email: 'post+test@aiak.no',
       phone: '+4790000101',
       pickupInstructions: 'Sett ved inngangsdør',
-      lines: [{ orderLineId: 800, variantId: 10, sku: 'MS-0227-202-500', quantity: 2 }],
+      lines: [{ orderLineId: 800, variantId: 10, sku: 'SKU-BOTTLE-A', quantity: 2 }],
     },
     order: {
       id: 101, number: '2026-101', date: '2026-12-02', deliveryDate: '2026-12-04',
@@ -452,7 +452,7 @@ test('buildOngoingOrderPayload maps ReAI OrderRes totalAmount, VAT, freightPrice
       productCode: '5800',
       customerCharge: { amount: 79, currencyCode: 'NOK', state: 'PREPAID' },
     },
-    weightKgBySku: new Map([['ms-0227-202-500', 0.8]]),
+    weightKgBySku: new Map([['sku-bottle-a', 0.8]]),
   });
   assert.equal(built.payload.customerPrice, 629);
   assert.equal(built.payload.freightPrice, 79);
@@ -469,10 +469,10 @@ test('buildOngoingOrderPayload maps ReAI OrderRes totalAmount, VAT, freightPrice
 test('runFullSync handles partial shipment + Ongoing child backorder (backOrderForOrderId) without prematurely shipping unpicked remainder', async () => {
   const store = makeMemoryStore();
   store.upsertOrderSync({
-    reaiOrderId: 66, reaiOrderNumber: '2026-66', ongoingOrderNumber: 'REAI-2026-66', ongoingOrderId: 443754,
+    reaiOrderId: 66, reaiOrderNumber: '2026-66', ongoingOrderNumber: 'REAI-2026-66', ongoingOrderId: 900104,
     state: 'SENT', ongoingStatusNumber: 300, ongoingStatusText: 'Til validering', carrierCode: 'BRING',
     trackingNumbers: [], trackingUrl: null, reaiShipmentId: null, fulfillmentSeq: 0,
-    lineSpecs: [{ orderLineId: 900, variantId: 10, sku: 'MS-0227-202-500', orderedQty: 4, lineOrderedQty: 4, bundleMultiplier: 1 }],
+    lineSpecs: [{ orderLineId: 900, variantId: 10, sku: 'SKU-BOTTLE-A', orderedQty: 4, lineOrderedQty: 4, bundleMultiplier: 1 }],
     fulfilledByOrderLine: {}, lastError: null, updatedAt: new Date().toISOString(),
   });
 
@@ -496,29 +496,29 @@ test('runFullSync handles partial shipment + Ongoing child backorder (backOrderF
   const fetchImpl = async (url, init = {}) => {
     const u = new URL(String(url));
     const m = (init.method ?? 'GET').toUpperCase();
-    if (u.pathname.endsWith('/orders/443754') && m === 'GET') {
+    if (u.pathname.endsWith('/orders/900104') && m === 'GET') {
       // Parent shipped 2 of 4 bottles (status 450 Sendt)
       return new Response(JSON.stringify({
-        orderInfo: { orderId: 443754, orderNumber: 'REAI-2026-66', orderStatus: { number: 450, text: 'Sendt' } },
+        orderInfo: { orderId: 900104, orderNumber: 'REAI-2026-66', orderStatus: { number: 450, text: 'Sendt' } },
         transporter: { code: 'BRING' },
         tracking: [{ waybill: 'WB-PART-1', trackingUrl: 'https://sporing.bring.no/sporing/WB-PART-1' }],
-        orderLines: [{ rowNumber: '900-10', article: { articleNumber: 'MS-0227-202-500' }, orderedNumberOfItems: 4, pickedNumberOfItems: 2 }],
+        orderLines: [{ rowNumber: '900-10', article: { articleNumber: 'SKU-BOTTLE-A' }, orderedNumberOfItems: 4, pickedNumberOfItems: 2 }],
       }), { status: 200 });
     }
-    if (u.pathname.endsWith('/orders') && u.searchParams.get('backOrderForOrderId') === '443754' && m === 'GET') {
+    if (u.pathname.endsWith('/orders') && u.searchParams.get('backOrderForOrderId') === '900104' && m === 'GET') {
       return new Response(JSON.stringify([{
         orderInfo: {
-          orderId: 443801,
+          orderId: 900201,
           orderNumber: 'REAI-2026-66-1',
           orderStatus: childShipped ? { number: 450, text: 'Sendt' } : { number: 300, text: 'Til validering' },
-          advanced: { backOrderInfo: { backOrderForOrderId: 443754 } },
+          advanced: { backOrderInfo: { backOrderForOrderId: 900104 } },
         },
         transporter: { code: 'HELTHJEM' },
         tracking: childShipped ? [{ waybill: 'WB-PART-2', trackingUrl: 'https://helthjem.no/sporing/WB-PART-2' }] : [],
-        orderLines: [{ rowNumber: '900-10', article: { articleNumber: 'MS-0227-202-500' }, orderedNumberOfItems: 2, pickedNumberOfItems: childShipped ? 2 : 0 }],
+        orderLines: [{ rowNumber: '900-10', article: { articleNumber: 'SKU-BOTTLE-A' }, orderedNumberOfItems: 2, pickedNumberOfItems: childShipped ? 2 : 0 }],
       }]), { status: 200 });
     }
-    if (u.pathname.endsWith('/orders') && u.searchParams.get('backOrderForOrderId') === '443801' && m === 'GET') {
+    if (u.pathname.endsWith('/orders') && u.searchParams.get('backOrderForOrderId') === '900201' && m === 'GET') {
       return new Response(JSON.stringify([]), { status: 200 });
     }
     const rep = u.pathname.match(/\/orders\/(\d+)\/setReportedNumberOfItemsToPickedNumberOfItems$/);
@@ -530,8 +530,8 @@ test('runFullSync handles partial shipment + Ongoing child backorder (backOrderF
   };
 
   const cfg = {
-    tenantId: 3029, warehouse: 'Quickship', apiBaseUrl: '', goodsOwnerId: 156, authType: 'basic',
-    username: 'API post@aiak.no', password: 'pw', reaiToken: 'tok', ongoingWarehouseId: 6,
+    tenantId: 1, warehouse: 'Demo3PL', apiBaseUrl: '', goodsOwnerId: 42, authType: 'basic',
+    username: 'API wms-test', password: 'pw', reaiToken: 'tok', ongoingWarehouseId: 6,
     reaiWarehouseId: null, orderPrefix: 'REAI-', transporterCode: '', transporterServiceCode: '',
     syncArticles: false, syncOrders: false, syncFulfillments: true, syncInventory: false,
   };
@@ -561,7 +561,7 @@ test('runFullSync handles partial shipment + Ongoing child backorder (backOrderF
   assert.equal(fulfillments[1].trackingUrl, 'https://helthjem.no/sporing/WB-PART-2');
   assert.equal(store.getOrderSync(66).state, 'FULFILLED_IN_REAI');
   assert.deepEqual(store.getOrderSync(66).trackingNumbers, ['WB-PART-1', 'WB-PART-2']);
-  assert.ok(reportedIds.includes(443754) && reportedIds.includes(443801));
+  assert.ok(reportedIds.includes(900104) && reportedIds.includes(900201));
 });
 
 test('runFullSync batch-polls multiple open orders via orderNumbers, handles RETURNED (800), and clamps negative warehouse stock', async () => {
@@ -631,8 +631,8 @@ test('runFullSync batch-polls multiple open orders via orderNumbers, handles RET
   };
 
   const cfg = {
-    tenantId: 3029, warehouse: 'Quickship', apiBaseUrl: '', goodsOwnerId: 156, authType: 'basic',
-    username: 'API post@aiak.no', password: 'pw', reaiToken: 'tok', ongoingWarehouseId: 6,
+    tenantId: 1, warehouse: 'Demo3PL', apiBaseUrl: '', goodsOwnerId: 42, authType: 'basic',
+    username: 'API wms-test', password: 'pw', reaiToken: 'tok', ongoingWarehouseId: 6,
     reaiWarehouseId: 1, orderPrefix: 'REAI-', transporterCode: '', transporterServiceCode: '',
     syncArticles: false, syncOrders: true, syncFulfillments: true, syncInventory: true,
   };

@@ -17,12 +17,12 @@ Continuous server-side integration between ReAI and Ongoing WMS (or Ongoing-comp
 
 ## API version & hosts
 
-- Ongoing Goods Owner REST API v1 (`https://api.ongoingsystems.se/{warehouse}/api/v1/`), verified live against `https://api.ongoingsystems.se/Quickship/api/v1/` (`goodsOwnerId=156`, `Z_Oliven_Test`, warehouse `id=6` Enebakk).
+- Ongoing Goods Owner REST API v1 (`https://api.ongoingsystems.se/{warehouse}/api/v1/`), verified live against an Ongoing WMS sandbox goods owner.
 - Custom HTTPS API base URL supported (validated via `assertPublicHttpsUrl`) for Ongoing-compatible 3PL proxies such as QuickShip production (`https://api.quickship.no/api/v1`).
 
 ## Auth & secret storage
 
-- Supports **Basic** (`Authorization: Basic base64(username:password)` — note Ongoing API users are prefixed `API `, e.g. `API post@aiak.no`), **OAuth 2.0** (`POST https://login.ongoingwms.com/connect/token` with `client_credentials`), and **Bearer JWT** (QuickShip API).
+- Supports **Basic** (`Authorization: Basic base64(username:password)` — note Ongoing API users are typically prefixed `API `), **OAuth 2.0** (`POST https://login.ongoingwms.com/connect/token` with `client_credentials`), and **Bearer JWT** (QuickShip API).
 - Credentials and the company-scoped ReAI access token (non-expiring until revoked in ReAI Profile) are encrypted at rest with AES-256-GCM (derived from the `SESSION_SECRET` Worker secret) inside the tenant's Durable Object SQLite database. Never stored in Worker env vars or exposed to browser code.
 
 ## Continuous 4-way sync (`OngoingWmsSync.alarm()`)
@@ -37,6 +37,6 @@ Continuous server-side integration between ReAI and Ongoing WMS (or Ongoing-comp
 - QuickShip production (`https://api.quickship.no/api/v1`) sits behind Cloudflare WAF and rejects requests without an explicit `User-Agent` (Error 1010); `connection.js` always sends `User-Agent: ReAI-OngoingWMS/1.0`.
 - Ongoing returns HTTP 400 validation errors inside ASP.NET `modelState` (with generic `message: "The request is invalid."`) and may return `-1` as a sentinel `orderId` on soft errors; both are handled in `connection.js` and `sync-engine.js`.
 - Ongoing does not state whether `customerPrice` includes VAT; prices are passed through unchanged.
-- Live-verified against QuickShip's Ongoing test goods owner (`Z_Oliven_Test`, `goodsOwnerId=156`) and validated against both Ongoing (`openapi.json?version=58`) and QuickShip (`api.quickship.no/swagger/v1/swagger.json`) OpenAPI specs on 2026-12-02.
+- Live-verified against an Ongoing WMS sandbox goods owner and validated against both Ongoing (`openapi.json?version=58`) and QuickShip (`api.quickship.no/swagger/v1/swagger.json`) OpenAPI specs on 2026-12-02.
 
 Last verified: 2026-12-02
