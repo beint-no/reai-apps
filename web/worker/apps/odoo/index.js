@@ -58,7 +58,7 @@ const m2oName = (m2o) => (Array.isArray(m2o) && typeof m2o[1] === 'string' ? m2o
  */
 export function connection(creds) {
   const apiKey = (creds.apiKey ?? '').trim();
-  if (!apiKey) throw new HttpError(400, 'Enter your Odoo API key.');
+  if (!/^[A-Za-z0-9._~+\/=\-]{1,256}$/.test(apiKey)) throw new HttpError(400, 'Enter a valid Odoo API key.');
   const raw = (creds.baseUrl ?? '').trim();
   if (!raw) throw new HttpError(400, 'Enter the address of your Odoo database, for example https://mycompany.odoo.com.');
   const url = assertPublicHttpsUrl(raw);
@@ -523,7 +523,7 @@ function renderPreview(state) {
             ? reaiBadge({ text: i.problem, tone: 'warn' })
             : !state.importTarget
               ? html`<span class="muted-note">Demo only</span>`
-              : html`<form hx-post="${BASE_PATH}/import" hx-include="#od-key" hx-target="#od-result-${i.id}" hx-swap="innerHTML" hx-disabled-elt="find button">
+              : html`<form hx-post="${BASE_PATH}/import" hx-include="#od-key" hx-target="#od-result-${i.id}" hx-swap="innerHTML" hx-disable="find button">
                   <input type="hidden" name="moveId" value="${i.id}">
                   <input type="hidden" name="revision" value="${i.revision}">
                   <input type="hidden" name="baseUrl" value="${state.importTarget.conn.origin}">
