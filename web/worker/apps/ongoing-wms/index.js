@@ -116,7 +116,7 @@ function renderSyncDashboard(status, reaiWarehouses, notice, error) {
               </div>
               <div class="field">
                 <label for="og-cfg-owner">Goods Owner ID</label>
-                <input id="og-cfg-owner" name="goodsOwnerId" type="number" min="1" required value="${c ? String(c.goodsOwnerId) : ''}" placeholder="156">
+                <input id="og-cfg-owner" name="goodsOwnerId" type="number" min="1" required value="${c ? String(c.goodsOwnerId) : ''}" placeholder="42">
               </div>
               <div class="field">
                 <label for="og-cfg-auth">Auth mode</label>
@@ -128,7 +128,7 @@ function renderSyncDashboard(status, reaiWarehouses, notice, error) {
               </div>
               <div class="field">
                 <label for="og-cfg-user">API username or OAuth client ID</label>
-                <input id="og-cfg-user" name="username" type="text" value="${c?.username ?? ''}" placeholder="API post@aiak.no">
+                <input id="og-cfg-user" name="username" type="text" value="${c?.username ?? ''}" placeholder="API wms-user">
               </div>
               <div class="field">
                 <label for="og-cfg-pass">API password / secret / bearer token${status.configured ? ' (leave blank to keep)' : ''}</label>
@@ -244,9 +244,9 @@ function credentialsFields(prefix) {
   return html`<div class="mapping-grid">
     <div class="field"><label for="${prefix}-wh">Warehouse name</label><input id="${prefix}-wh" name="warehouse" type="text" pattern="[A-Za-z0-9_-]*" placeholder="Quickship"></div>
     <div class="field"><label for="${prefix}-url">Custom API base URL (optional)</label><input id="${prefix}-url" name="apiBaseUrl" type="url" placeholder="https://api.quickship.no/api/v1"></div>
-    <div class="field"><label for="${prefix}-owner">Goods Owner ID</label><input id="${prefix}-owner" name="goodsOwnerId" type="number" min="1" required placeholder="156"></div>
+    <div class="field"><label for="${prefix}-owner">Goods Owner ID</label><input id="${prefix}-owner" name="goodsOwnerId" type="number" min="1" required placeholder="42"></div>
     <div class="field"><label for="${prefix}-auth">API user type</label><select id="${prefix}-auth" name="authType"><option value="basic">Basic (user name and password)</option><option value="oauth">OAuth (client ID and secret)</option><option value="bearer">Bearer JWT (QuickShip API)</option></select></div>
-    <div class="field"><label for="${prefix}-user">Client ID or user name</label><input id="${prefix}-user" name="username" type="text" placeholder="API post@aiak.no"></div>
+    <div class="field"><label for="${prefix}-user">Client ID or user name</label><input id="${prefix}-user" name="username" type="text" placeholder="API wms-user"></div>
     <div class="field"><label for="${prefix}-pass">Client secret, password or token</label><input id="${prefix}-pass" name="password" type="password" autocomplete="off" required placeholder="From the API user"></div>
   </div>`;
 }
@@ -323,9 +323,9 @@ export async function handle(request, env) {
 
   if (pathname === `${basePath}/sample`) {
     return htmlResponse(renderWms([
-      { sku: 'MS-0227-202-500', name: 'Oliven® Premiér Selection 500 ml (2026-årgang)', price: 239.13, stock: 148, exists: true },
-      { sku: 'MS-2741-202-500', name: 'Oliven® Golden Selection 500 ml (2026-årgang)', price: 338.26, stock: 64, exists: false },
-      { sku: 'MS-0435-OLI', name: 'Olivens Handlenett Totebag', price: 100, stock: 22, exists: false },
+      { sku: 'DEMO-BOTTLE-500', name: 'Nordic Cold-Pressed Oil 500 ml', price: 249, stock: 148, exists: true },
+      { sku: 'DEMO-RESERVE-500', name: 'Nordic Reserve Oil 500 ml', price: 349, stock: 64, exists: false },
+      { sku: 'DEMO-TOTE-01', name: 'Canvas Tote Bag', price: 100, stock: 22, exists: false },
     ], true));
   }
 
