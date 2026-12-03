@@ -20,7 +20,7 @@ export function reaiOrigin(env) {
  * @template T
  * @param {import('./types.d.ts').Env} env
  * @param {string} path
- * @param {{ token: string, tenantId?: number, method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', query?: Record<string, string>, body?: unknown, form?: FormData }} options
+ * @param {{ token: string, tenantId?: number, method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', query?: Record<string, string | string[]>, body?: unknown, form?: FormData }} options
  *   `body` is sent as JSON; `form` is sent as multipart/form-data (file uploads).
  * @returns {Promise<T>}
  */
@@ -28,7 +28,11 @@ export async function reaiRequest(env, path, options) {
   const url = new URL(path.replace(/^\/+/, '/'), reaiOrigin(env));
   if (options.query) {
     for (const [key, value] of Object.entries(options.query)) {
-      url.searchParams.set(key, value);
+      if (Array.isArray(value)) {
+        for (const item of value) url.searchParams.append(key, item);
+      } else {
+        url.searchParams.set(key, value);
+      }
     }
   }
   /** @type {Record<string, string>} */
@@ -93,7 +97,7 @@ export async function reaiRequest(env, path, options) {
  * @template T
  * @param {import('./types.d.ts').Env} env
  * @param {string} path
- * @param {{ token: string, tenantId: number, query?: Record<string, string>, maxPages?: number }} options
+ * @param {{ token: string, tenantId: number, query?: Record<string, string | string[]>, maxPages?: number }} options
  * @returns {Promise<T[]>}
  */
 export async function reaiAll(env, path, options) {

@@ -118,14 +118,11 @@ async function validateAgainstReai(env, session, input) {
   for (let i = 0; i < uniqueAccounts.length; i += ACCOUNT_PREFIX_BATCH) prefixBatches.push(uniqueAccounts.slice(i, i + ACCOUNT_PREFIX_BATCH));
   const [accountBatches, availableBanks] = await Promise.all([
     Promise.all(
-      prefixBatches.map((batch) => {
-        const qs = new URLSearchParams(batch.map((n) => ['accountNumberPrefix', n]));
-        qs.set('limit', '100');
-        return reaiRequest(env, `/api/chart-of-accounts/accounts?${qs}`, {
-          token: session.accessToken,
-          tenantId: company.id,
-        });
-      }),
+      prefixBatches.map((batch) => reaiRequest(env, '/api/chart-of-accounts/accounts', {
+        token: session.accessToken,
+        tenantId: company.id,
+        query: { accountNumberPrefix: batch, limit: '100' },
+      })),
     ),
     reaiRequest(env, '/api/company-banks', {
       token: session.accessToken,

@@ -12,7 +12,7 @@ WEB = ROOT / 'web'
 
 def main() -> None:
     subprocess.run(['uv', 'run', '--script', str(ROOT / 'tools' / 'web' / 'build.py')], check=True)
-    subprocess.run(['wrangler', 'deploy'], cwd=WEB, check=True)
+    subprocess.run(['npm', 'exec', '--', 'wrangler', 'deploy'], cwd=WEB, check=True)
 
 
 if __name__ == '__main__':

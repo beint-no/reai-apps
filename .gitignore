@@ -20,3 +20,5 @@ web/node_modules/
 web/.wrangler/
 .wrangler/
 web/data/releases.json
+.dev.vars
+.dev.vars.*

@@ -437,7 +437,7 @@ export async function handle(request, env) {
           hint: API_HINT,
           fields: [
             { name: 'apiKey', label: 'API key', type: 'password', placeholder: 'Revolut API key' },
-            { name: 'signingKey', label: 'Signing private key (private.pem)', type: 'password', placeholder: '-----BEGIN PRIVATE KEY-----…', required: false },
+            { name: 'signingKey', label: 'Signing private key (private.pem)', type: 'password', placeholder: 'Paste the PEM signing key', required: false },
             { name: 'fromDate', label: 'From date', type: 'date', defaultValue: '$MONTH_START' },
             { name: 'toDate', label: 'To date', type: 'date', defaultValue: '$TODAY' },
             { name: 'expenseAccount', label: 'Default expense account for card payments', defaultValue: DEFAULT_EXPENSE },
