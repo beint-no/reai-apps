@@ -83,12 +83,14 @@ export function requireSameOrigin(request) {
 }
 
 /**
- * Wraps a static asset response under /app/* with strict app security headers.
+ * Applies the app security headers to the response.
  * @param {Response} response
+ * @param {boolean} https
  * @returns {Response}
  */
-export function withAppHeaders(response) {
+export function withAppHeaders(response, https) {
   const headers = new Headers(response.headers);
+  if (https) headers.set('strict-transport-security', 'max-age=31536000');
   headers.set('content-security-policy', APP_CSP);
   headers.set('x-content-type-options', 'nosniff');
   headers.set('referrer-policy', 'strict-origin-when-cross-origin');

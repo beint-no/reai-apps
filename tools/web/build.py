@@ -113,9 +113,11 @@ def main() -> None:
     sync_releases(offline=args.offline)
     subprocess.run(['lyn', 'build', str(WEB)], check=True)
     copy_app_assets()
-    if not args.skip_typecheck:
-        subprocess.run(['npm', 'run', 'typecheck'], cwd=WEB, check=True)
-        subprocess.run(['npm', 'test'], cwd=WEB, check=True)
+    if args.skip_typecheck:
+        subprocess.run(['npm', 'run', 'lint'], cwd=WEB, check=True)
+        subprocess.run(['npm', 'run', 'lint:api'], cwd=WEB, check=True)
+    else:
+        subprocess.run(['npm', 'run', 'check'], cwd=WEB, check=True)
     print(f'Built {WEB / "public"}')
 
 

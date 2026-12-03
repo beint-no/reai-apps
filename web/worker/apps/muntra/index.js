@@ -196,9 +196,9 @@ export async function bookPeriod(env, session, p, lines) {
   const accounts = [...new Set(lines.map((l) => l.account))];
   /** @type {Promise<unknown>[]} */ const lookups = [];
   for (let i = 0; i < accounts.length; i += 20) {
-    const qs = new URLSearchParams(accounts.slice(i, i + 20).map((n) => ['accountNumberPrefix', n]));
-    qs.set('limit', '100');
-    lookups.push(reaiRequest(env, `/api/chart-of-accounts/accounts?${qs}`, auth));
+    lookups.push(reaiRequest(env, '/api/chart-of-accounts/accounts', {
+      ...auth, query: { accountNumberPrefix: accounts.slice(i, i + 20), limit: '100' },
+    }));
   }
   const [vatCodes, banks, ...chartBatches] = await Promise.all([
     /** @type {Promise<VatCode[]>} */ (reaiRequest(env, '/api/vat-codes', auth)),

@@ -424,12 +424,12 @@ export async function bookSettlement(env, auth, s, accounts) {
   if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(s.salgsdato)) throw new HttpError(400, 'The settlement has no valid sales date.');
   const marker = `${BRAND} avregning ${s.avrnr}`;
   const unique = [...new Set(lines.map((l) => l.account))];
-  const qs = new URLSearchParams(unique.map((a) => ['accountNumberPrefix', a]));
-  qs.set('limit', '100');
   const [existing, vatCodes, accountRows] = await Promise.all([
     /** @type {Promise<Array<{ id: number, number: string, description?: string | null }>>} */ (reaiAll(env, '/api/vouchers', { ...auth, query: { startDate: s.salgsdato, endDate: s.salgsdato, includeReversed: 'true' } })),
     /** @type {Promise<VatCode[]>} */ (reaiRequest(env, '/api/vat-codes', auth)),
-    /** @type {Promise<Array<{ number: string, accountNumber: string, restrictedToSystemUsage: boolean, subsidiaryLedger: unknown }>>} */ (reaiRequest(env, `/api/chart-of-accounts/accounts?${qs}`, auth)),
+    /** @type {Promise<Array<{ number: string, accountNumber: string, restrictedToSystemUsage: boolean, subsidiaryLedger: unknown }>>} */ (reaiRequest(env, '/api/chart-of-accounts/accounts', {
+      ...auth, query: { accountNumberPrefix: unique, limit: '100' },
+    })),
   ]);
   const dup = existing.find((x) => typeof x.description === 'string' && x.description.startsWith(marker));
   if (dup) return { duplicate: true, id: dup.id, number: dup.number };

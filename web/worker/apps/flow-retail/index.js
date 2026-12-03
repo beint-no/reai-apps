@@ -531,11 +531,9 @@ export async function bookVouchers(env, session, vouchers, flow, fetchImpl = fet
   const accounts = [...new Set(vouchers.flatMap((v) => v.lines.map((l) => l.account)))];
   if (accounts.length > 40) throw new HttpError(400, 'These days use more than 40 accounts. Book fewer days at a time.');
   /** @param {string[]} list */
-  const chartLookup = (list) => {
-    const qs = new URLSearchParams(list.map((a) => ['accountNumberPrefix', a]));
-    qs.set('limit', String(CHART_LIMIT));
-    return /** @type {Promise<ChartRow[]>} */ (reaiRequest(env, `/api/chart-of-accounts/accounts?${qs}`, auth));
-  };
+  const chartLookup = (list) => /** @type {Promise<ChartRow[]>} */ (reaiRequest(env, '/api/chart-of-accounts/accounts', {
+    ...auth, query: { accountNumberPrefix: list, limit: String(CHART_LIMIT) },
+  }));
   /** @type {string[][]} */ const batches = [];
   for (let i = 0; i < accounts.length; i += 10) batches.push(accounts.slice(i, i + 10));
   /** Optional lookups: a missing permission must not block booking. @template T @param {Promise<T>} p @param {T} fallback */

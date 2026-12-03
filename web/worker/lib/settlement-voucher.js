@@ -289,10 +289,10 @@ function readAccounts(form) {
  */
 async function assertAccounts(env, auth, accounts, bankAccount) {
   const wanted = [...new Set([accounts.clearing, accounts.fee, accounts.adjustments].filter(Boolean))];
-  const qs = new URLSearchParams({ limit: '100' });
-  for (const a of wanted) qs.append('accountNumberPrefix', a);
   const options = /** @type {Array<{ number: string, accountNumber: string, type: string, restrictedToSystemUsage: boolean, subsidiaryLedger: unknown }>} */ (
-    await reaiRequest(env, `/api/chart-of-accounts/accounts?${qs}`, auth)
+    await reaiRequest(env, '/api/chart-of-accounts/accounts', {
+      ...auth, query: { accountNumberPrefix: wanted, limit: '100' },
+    })
   );
   /** @param {string} n */
   const find = (n) => options.find((o) => o.number === n && !o.subsidiaryLedger);

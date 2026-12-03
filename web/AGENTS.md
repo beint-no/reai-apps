@@ -17,15 +17,27 @@ Single-origin, single-Worker web platform hosted on `apps.reai.no`.
 # Install dev-only JSDoc type-checking dependencies once
 npm --prefix web ci
 
-# Build catalog (offline placeholders), copy shared app assets and run strict JSDoc typecheck
+# Build catalog (offline placeholders), lint generated and Worker pages, check API calls and run tests
 tools/web/build.py --offline
 
 # Local preview (static catalog + Worker SSR/HTMX apps) with a throwaway session secret
-wrangler dev --config web/wrangler.jsonc --var SESSION_SECRET:$(openssl rand -hex 32)
+(cd web && npm exec -- wrangler dev --var SESSION_SECRET:$(openssl rand -hex 32))
 
 # Deploy to apps.reai.no (requires CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and SESSION_SECRET set on Worker)
 tools/web/deploy.py
 ```
+
+## Build checks
+
+`tools/web/build.py` runs the full shared `reai-site-lint` registry against this repository, the
+Lyn output, browser assets and offline HTML rendered by every app entry route. It lints first-party JS;
+third-party scripts under `apps/shared/vendor/` ship as published. Use `npm --prefix web run lint -- -live`
+after building for the same optional live probes used by other sites.
+
+The ReAI query check compares Worker call sites with the committed Public API operation and query index.
+Use the `query` option for ReAI parameters. Values that repeat use arrays in this option. Run
+`npm --prefix web run lint:api -- --live` to check the current Public API when investigating a contract change,
+or `npm --prefix web run lint:api -- --update` to refresh the committed index.
 
 ## Production deployment
 

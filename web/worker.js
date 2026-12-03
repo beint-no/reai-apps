@@ -232,29 +232,37 @@ const ROUTES = {
 const RETIRED = new Set(['close-check', 'inkasso', 'kravia', 'brreg-leads', 'accountant-hub', 'assets', 'gift-cards', 'mrr', 'stock-count', 'ads-spend', 'acubiz', 'airbnb', 'aspit', 'autonet', 'autopass', 'checkin', 'cordel', 'fenistra', 'fixit', 'fresha', 'hano', 'hoopla', 'ledigtime', 'lightspeed', 'logistra', 'membro', 'mews', 'milient', 'minuba', 'munu', 'opter', 'opus-dental', 'pasientsky', 'pckasse', 'propely', 'quickorder', 'simployer', 'spond-rubic', 'susoft', 'timma', 'unibo', 'visbook', 'wolt-foodora', 'z-report', 'tripletex-migrate', 'fiken-migrate', 'automations', 'export', 'budget', 'power-bi', 'saft', 'poweroffice-migrate', '24sevenoffice-migrate', 'import']);
 
 /**
+ * @param {Request} request
+ * @param {import('./worker/lib/types.d.ts').Env} env
+ * @param {string} pathname
+ */
+async function handleApp(request, env, pathname) {
+  try {
+    if (pathname.startsWith('/app/auth/')) return await handleAuth(request, env);
+    if (pathname.startsWith('/app/shared/')) return await env.ASSETS.fetch(request);
+    if (pathname === '/app' || pathname === '/app/') return Response.redirect(new URL('/en/web-apps/', request.url), 302);
+
+    const segment = pathname.slice(5).split('/')[0] ?? '';
+    if (RETIRED.has(segment)) return Response.redirect(new URL('/en/web-apps/', request.url), 301);
+    const handler = Object.hasOwn(ROUTES, segment) ? ROUTES[segment] : undefined;
+    return handler ? await handler(request, env) : errorResponse('Unknown app route.', 404);
+  } catch (err) {
+    if (err instanceof HttpError) return errorResponse(err.message, err.status);
+    return errorResponse(err instanceof Error ? err.message : 'Unexpected server error.', 500);
+  }
+}
+
+/**
  * Single Cloudflare Worker for apps.reai.no.
  * Everything outside /app/* is pure static assets served directly by Cloudflare edge.
  * @type {ExportedHandler<import('./worker/lib/types.d.ts').Env>}
  */
 export default {
   async fetch(request, env) {
-    const { pathname } = new URL(request.url);
-
-    try {
-      if (pathname.startsWith('/app/auth/')) return await handleAuth(request, env);
-      if (pathname.startsWith('/app/shared/')) return withAppHeaders(await env.ASSETS.fetch(request));
-      if (pathname === '/app' || pathname === '/app/') return Response.redirect(new URL('/en/web-apps/', request.url), 302);
-
-      const segment = pathname.startsWith('/app/') ? (pathname.slice(5).split('/')[0] ?? '') : '';
-      if (RETIRED.has(segment)) return Response.redirect(new URL('/en/web-apps/', request.url), 301);
-      const handler = Object.hasOwn(ROUTES, segment) ? ROUTES[segment] : undefined;
-      if (handler) return await handler(request, env);
-
-      if (pathname.startsWith('/app/')) return errorResponse('Unknown app route.', 404);
-      return env.ASSETS.fetch(request);
-    } catch (err) {
-      if (err instanceof HttpError) return errorResponse(err.message, err.status);
-      return errorResponse(err instanceof Error ? err.message : 'Unexpected server error.', 500);
+    const url = new URL(request.url);
+    if (url.pathname === '/app' || url.pathname.startsWith('/app/')) {
+      return withAppHeaders(await handleApp(request, env, url.pathname), url.protocol === 'https:');
     }
+    return env.ASSETS.fetch(request);
   },
 };

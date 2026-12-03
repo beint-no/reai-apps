@@ -47,3 +47,14 @@ updates:
       patterns:
       - '*'
   open-pull-requests-limit: 5
+- package-ecosystem: npm
+  directory: /web
+  schedule:
+    interval: cron
+    cronjob: '0 4 1 1,7 *'
+    timezone: Europe/Oslo
+  groups:
+    web-dependencies:
+      patterns:
+      - '*'
+  open-pull-requests-limit: 5
