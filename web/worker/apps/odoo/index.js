@@ -1,5 +1,5 @@
 // @ts-check
-import { assertPublicHttpsUrl, isoDate, num, retryAfterSeconds } from '../../lib/api-http.js';
+import { assertPublicHttpsUrl, num, retryAfterSeconds } from '../../lib/api-http.js';
 import { readSession, renderConnectPanel } from '../../lib/auth.js';
 import { html, htmlResponse } from '../../lib/html.js';
 import { HttpError, errorResponse, requireSameOrigin } from '../../lib/http.js';
@@ -10,10 +10,10 @@ import { appShell, reaiBadge, reaiCallout, reaiCard, reaiMetric } from '../../li
 
 /**
  * Amounts are signed minor units in the invoice currency: credit notes are negative.
- * @typedef {{ itemName: string, quantity: number, unitPrice: number, discount: number, netMinor: number, vatMinor: number, ratePct: number, noTax: boolean }} OdooLine
+ * @typedef {{ itemName: string, quantity: number, unitPrice: number, discount: number, netMinor: number, vatMinor: number, ratePct: number, vatCode: string }} OdooLine
  * @typedef {{ name: string, orgnr: string, email: string, address: string, address2: string, zip: string, city: string, countryCode: string, isCompany: boolean }} OdooCustomer
- * @typedef {{ id: number, number: string, isCredit: boolean, issueDate: string, dueDate: string, currency: string, netMinor: number, vatMinor: number, totalMinor: number, roundingMinor: number, paymentReference: string, paymentState: string, customer: OdooCustomer, lines: OdooLine[], problem: string }} OdooInvoice
- * @typedef {{ origin: string, database: string, apiKey: string }} OdooConn
+ * @typedef {{ id: number, number: string, company: string, revision: string, pdfId: number, isCredit: boolean, issueDate: string, dueDate: string, currency: string, netMinor: number, vatMinor: number, totalMinor: number, roundingMinor: number, paymentReference: string, paymentState: string, customer: OdooCustomer, lines: OdooLine[], problem: string }} OdooInvoice
+ * @typedef {{ origin: string, database: string, companyId: number, apiKey: string }} OdooConn
  * @typedef {{ code: string, rate: number, vatType: string, reverseCharge: boolean }} VatCode
  */
 
@@ -24,16 +24,26 @@ const TITLE = 'Odoo Invoices to ReAI';
 const LEAD = 'Fetch posted Odoo customer invoices and credit notes for a period and import each one into ReAI with the Odoo number, lines, VAT and currency.';
 const MAX_INVOICES = 200;
 const MAX_LINES = 5000;
+const MAX_INVOICE_LINES = 1000;
+const MAX_PDF_BYTES = 10 * 1024 * 1024;
+const SALES_ACCOUNTS = new Map([
+  ['0', '3200'], ['3', '3000'], ['31', '3000'], ['33', '3000'],
+  ['5', '3100'], ['6', '3200'], ['52', '3105'],
+]);
 
-const MOVE_FIELDS = ['name', 'move_type', 'invoice_date', 'invoice_date_due', 'commercial_partner_id', 'currency_id', 'amount_untaxed', 'amount_tax', 'amount_total', 'payment_reference', 'payment_state'];
-const LINE_FIELDS = ['move_id', 'display_type', 'name', 'quantity', 'discount', 'price_subtotal', 'price_total', 'tax_ids'];
-const TAX_FIELDS = ['name', 'amount', 'amount_type', 'type_tax_use'];
-const PARTNER_FIELDS = ['name', 'vat', 'company_registry', 'email', 'street', 'street2', 'zip', 'city', 'country_code', 'is_company'];
+const MOVE_FIELDS = ['name', 'move_type', 'company_id', 'write_date', 'invoice_pdf_report_id', 'invoice_date', 'invoice_date_due', 'commercial_partner_id', 'currency_id', 'amount_untaxed', 'amount_tax', 'amount_total', 'payment_reference', 'payment_state'];
+const LINE_FIELDS = ['move_id', 'display_type', 'name', 'quantity', 'discount', 'price_subtotal', 'price_total', 'tax_ids', 'tax_repartition_line_id'];
+const TAX_FIELDS = ['name', 'amount', 'amount_type', 'type_tax_use', 'l10n_no_standard_code'];
+const PARTNER_FIELDS = ['name', 'vat', 'email', 'street', 'street2', 'zip', 'city', 'country_code', 'is_company'];
 
 /** @param {unknown} v */
 const minor = (v) => Math.round(num(v) * 100);
 /** @param {unknown} v */
-const day = (v) => (typeof v === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v) ? v : '');
+function day(v) {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return '';
+  const date = new Date(v);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === v ? v : '';
+}
 /** @param {unknown} v Odoo returns `false` for empty fields. */
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 /** @param {unknown} m2o Many2one read value `[id, display_name]` or `false`. */
@@ -52,21 +62,26 @@ export function connection(creds) {
   const raw = (creds.baseUrl ?? '').trim();
   if (!raw) throw new HttpError(400, 'Enter the address of your Odoo database, for example https://mycompany.odoo.com.');
   const url = assertPublicHttpsUrl(raw);
+  if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new HttpError(400, 'Use the Odoo site address without a path, query, or credentials.');
+  }
   const database = (creds.database ?? '').trim();
   if (database && !/^[A-Za-z0-9_.-]{1,63}$/.test(database)) throw new HttpError(400, 'Enter a valid Odoo database name, or leave it empty.');
-  return { origin: url.origin, database, apiKey };
+  const companyId = Number(creds.companyId);
+  if (!Number.isSafeInteger(companyId) || companyId <= 0) throw new HttpError(400, 'Enter the Odoo company ID.');
+  return { origin: url.origin, database, companyId, apiKey };
 }
 
 /**
  * Calls one model method through the JSON-2 API.
- * Docs: https://www.odoo.com/documentation/19.0/developer/reference/external_api.html
+ * Docs: https://www.odoo.com/documentation/20.0/developer/reference/external_api.html
  * (POST /json/2/<model>/<method>, Authorization: bearer <API key>, optional X-Odoo-Database, named method parameters).
  * @param {OdooConn} conn
  * @param {string} model
  * @param {string} method
  * @param {Record<string, unknown>} params
  * @param {import('../../lib/api-http.js').FetchLike} fetchImpl
- * @returns {Promise<any>}
+ * @returns {Promise<any[]>}
  */
 async function odooCall(conn, model, method, params, fetchImpl) {
   const res = await fetchImpl(`${conn.origin}/json/2/${model}/${method}`, {
@@ -75,10 +90,11 @@ async function odooCall(conn, model, method, params, fetchImpl) {
       authorization: `bearer ${conn.apiKey}`,
       'content-type': 'application/json; charset=utf-8',
       accept: 'application/json',
+      'accept-language': 'en',
       'user-agent': 'ReAI Apps (apps.reai.no)',
       ...(conn.database ? { 'x-odoo-database': conn.database } : {}),
     },
-    body: JSON.stringify(params),
+    body: JSON.stringify({ ...params, context: { .../** @type {object} */ (params.context), allowed_company_ids: [conn.companyId], lang: 'en_US' } }),
     redirect: 'manual',
     signal: AbortSignal.timeout(20_000),
   });
@@ -87,20 +103,13 @@ async function odooCall(conn, model, method, params, fetchImpl) {
     const wait = retryAfterSeconds(res);
     throw new HttpError(429, `${BRAND} rate limit reached.${wait ? ` Try again in ${wait} seconds.` : ' Try again in a minute.'}`);
   }
-  if (!res.ok) {
-    let message = '';
-    try {
-      const body = /** @type {{ message?: unknown }} */ (await res.json());
-      if (typeof body.message === 'string') message = body.message.slice(0, 300);
-    } catch {
-      // Non-JSON error body.
-    }
-    if (res.status === 401) throw new HttpError(400, `${BRAND} rejected the API key${message ? ` (${message})` : ''}. Create a new key under My Preferences, Security.`);
-    if (res.status === 404) throw new HttpError(400, `${BRAND} has no JSON-2 API at this address. It needs Odoo 19 or later and the Custom plan on Odoo Online; check the address and database name.`);
-    if (res.status === 403) throw new HttpError(400, `${BRAND} denied access to ${model}${message ? ` (${message})` : ''}. The API user needs read access to Invoicing.`);
-    throw new HttpError(400, `${BRAND} returned HTTP ${res.status}${message ? `: ${message}` : ''}.`);
-  }
-  return res.json();
+  if (res.status === 401) throw new HttpError(400, 'Odoo rejected the API key. Check the key and database.');
+  if (res.status === 404) throw new HttpError(400, 'Odoo JSON-2 is unavailable. Check the address, database and external API access.');
+  if (res.status === 403) throw new HttpError(400, `Odoo denied access to ${model}. Check the selected company and the API user's read permissions.`);
+  if (!res.ok) throw new HttpError(502, `Odoo returned HTTP ${res.status} for ${model}. Check that Odoo 20 and Norwegian accounting are installed.`);
+  const rows = await res.json();
+  if (!Array.isArray(rows)) throw new HttpError(502, `Odoo returned an unexpected response for ${model}.`);
+  return rows;
 }
 
 /**
@@ -121,6 +130,7 @@ export function buildInvoice(move, moveLines, taxes, partner) {
   let hasRounding = false;
   for (const l of moveLines) {
     if (l?.display_type === 'rounding') {
+      if (m2oId(l.tax_repartition_line_id)) problem ||= 'Cash rounding changes VAT';
       hasRounding = true;
       continue;
     }
@@ -131,13 +141,18 @@ export function buildInvoice(move, moveLines, taxes, partner) {
     const name = (str(l.name).split('\n')[0] ?? '').trim() || 'Item';
     const taxIds = /** @type {unknown[]} */ (Array.isArray(l.tax_ids) ? l.tax_ids : []);
     let ratePct = 0;
+    let vatCode = '0';
     if (taxIds.length > 1) {
       problem ||= `Several taxes on "${name}"`;
     } else if (taxIds.length === 1) {
       const t = taxes.get(Number(taxIds[0]));
       if (!t) problem ||= `Tax on "${name}" could not be read`;
       else if (t.type_tax_use !== 'sale' || !['percent', 'division'].includes(String(t.amount_type))) problem ||= `Tax "${str(t.name)}" on "${name}" is not a sales percentage tax`;
-      else ratePct = Math.round(num(t.amount) * 100) / 100;
+      else {
+        ratePct = num(t.amount);
+        vatCode = str(t.l10n_no_standard_code);
+        if (!SALES_ACCOUNTS.has(vatCode) || vatCode === '0') problem ||= `Unsupported Norwegian VAT code on "${name}" (${str(t.name)})`;
+      }
     }
     if (ratePct === 0 && vat !== 0) problem ||= `"${name}" has VAT without a VAT rate`;
     if (ratePct > 0 && Math.abs(vat - Math.round((net * ratePct) / 100)) > 2) problem ||= `VAT on "${name}" does not match ${ratePct}%`;
@@ -147,16 +162,16 @@ export function buildInvoice(move, moveLines, taxes, partner) {
     const unit = factor !== 0 ? Math.round(net / factor) / 100 : 0;
     // ReAI order lines take quantities with two decimals and whole-number discounts; otherwise send quantity 1 at the line total.
     const qtyOk = Math.abs(qty * 100 - Math.round(qty * 100)) < 1e-6 && Math.abs(qty) <= 99_999_999.99;
-    const exact = factor !== 0 && qtyOk && Number.isInteger(disc) && Math.round(unit * factor * 100) === net && Math.abs(unit) <= 10_000_000;
+    const useUnit = qtyOk && Number.isInteger(disc) && disc >= 0 && disc < 100 && unit !== 0 && Math.abs(unit) <= 10_000_000;
     lines.push({
-      itemName: (exact ? name : `${name} (${qty}${disc ? `, ${disc}% discount` : ''})`).slice(0, 200),
-      quantity: exact ? qty : 1,
-      unitPrice: sign * (exact ? unit : net / 100),
-      discount: exact ? disc : 0,
+      itemName: (useUnit ? name : `${name} (${qty}${disc ? `, ${disc}% discount` : ''})`).slice(0, 200),
+      quantity: useUnit ? qty : 1,
+      unitPrice: sign * (useUnit ? unit : net / 100),
+      discount: useUnit ? disc : 0,
       netMinor: sign * net,
       vatMinor: sign * vat,
       ratePct,
-      noTax: taxIds.length === 0,
+      vatCode,
     });
   }
   const netMinor = sign * minor(move?.amount_untaxed);
@@ -164,38 +179,44 @@ export function buildInvoice(move, moveLines, taxes, partner) {
   const totalMinor = sign * minor(move?.amount_total);
   const lineNet = lines.reduce((s, l) => s + l.netMinor, 0);
   let lineVat = lines.reduce((s, l) => s + l.vatMinor, 0);
-  let roundingMinor = 0;
-  if (hasRounding) {
-    roundingMinor = totalMinor - lineNet - lineVat;
-    if (Math.abs(roundingMinor) >= 100) problem ||= 'Cash rounding is larger than one currency unit';
-  } else {
-    if (lineNet !== netMinor) problem ||= 'Lines do not add up to the amount excluding VAT';
-    const diff = vatMinor - lineVat;
-    if (diff !== 0 && lines.length > 0 && Math.abs(diff) <= lines.length) {
-      // Odoo can round VAT per invoice instead of per line; put the difference on the line with the most VAT.
-      const target = lines.reduce((a, b) => (Math.abs(b.vatMinor) > Math.abs(a.vatMinor) ? b : a));
-      if (target.ratePct > 0) {
-        target.vatMinor += diff;
-        lineVat += diff;
-      }
+  // Odoo includes separate cash rounding in amount_untaxed and leaves amount_tax unchanged.
+  const roundingMinor = hasRounding ? netMinor - lineNet : 0;
+  if (Math.abs(roundingMinor) >= 100) problem ||= 'Cash rounding is larger than one currency unit';
+  if (lineNet + roundingMinor !== netMinor) problem ||= 'Lines do not add up to the amount excluding VAT';
+  const diff = vatMinor - lineVat;
+  if (diff !== 0 && lines.length && Math.abs(diff) <= lines.length) {
+    // Apply invoice-level rounding only when every taxed line is in the same VAT bucket.
+    const taxed = lines.filter((l) => l.ratePct > 0);
+    const target = taxed.sort((a, b) => Math.abs(b.vatMinor) - Math.abs(a.vatMinor))[0];
+    if (target && taxed.every((l) => l.vatCode === target.vatCode)) {
+      target.vatMinor += diff;
+      lineVat += diff;
     }
-    if (lineVat !== vatMinor) problem ||= 'Line VAT does not add up to the invoice VAT';
-    if (lineNet + lineVat !== totalMinor) problem ||= 'Lines do not add up to the invoice total';
   }
-  if (!problem && lines.length === 0) problem = 'No invoice lines';
+  if (lineVat !== vatMinor) problem ||= 'Line VAT does not add up to the invoice VAT';
+  if (lineNet + lineVat + roundingMinor !== totalMinor) problem ||= 'Lines do not add up to the invoice total';
+  if (lines.length === 0) problem ||= 'No invoice lines';
+  if (lines.length > MAX_INVOICE_LINES) problem ||= 'More than 1,000 invoice lines';
+  if (isCredit ? totalMinor >= 0 : totalMinor <= 0) problem ||= 'Total does not match the invoice type';
+  if (lines.some((l) => l.vatMinor !== 0 && Math.sign(l.vatMinor) !== Math.sign(l.netMinor))) problem ||= 'Line VAT and net amount have different signs';
   const currency = m2oName(move?.currency_id).toUpperCase();
   if (!problem && !/^[A-Z]{3}$/.test(currency)) problem = 'Invoice has no currency';
   const issueDate = day(move?.invoice_date);
   const dueDate = day(move?.invoice_date_due);
   if (!problem && (!issueDate || (!isCredit && !dueDate))) problem = 'Invoice date or due date missing';
   const countryCode = str(partner?.country_code).toUpperCase() || 'NO';
-  const orgnr = countryCode === 'NO' ? extractNorwegianOrg(str(partner?.company_registry)) || extractNorwegianOrg(str(partner?.vat)) : '';
+  const orgnr = countryCode === 'NO' ? extractNorwegianOrg(str(partner?.vat)) : '';
   if (!problem && !partner) problem = 'Customer could not be read';
   const number = str(move?.name);
   const paymentReference = str(move?.payment_reference);
+  const pdfId = m2oId(move?.invoice_pdf_report_id);
+  if (!pdfId) problem ||= 'Original PDF is missing in Odoo';
   return {
     id: Number(move?.id ?? 0),
     number,
+    company: m2oName(move?.company_id),
+    revision: str(move?.write_date),
+    pdfId,
     isCredit,
     issueDate,
     dueDate: isCredit ? '' : dueDate,
@@ -218,7 +239,7 @@ export function buildInvoice(move, moveLines, taxes, partner) {
       isCompany: Boolean(partner?.is_company) || Boolean(orgnr),
     },
     lines,
-    problem: number ? problem : problem || 'Invoice has no number',
+    problem: number && number !== '/' && number.length <= 100 ? problem : problem || 'Invoice number is missing or too long',
   };
 }
 
@@ -231,12 +252,11 @@ export function buildInvoice(move, moveLines, taxes, partner) {
  */
 async function loadInvoices(conn, domain, fetchImpl) {
   const moves = /** @type {any[]} */ (await odooCall(conn, 'account.move', 'search_read', {
-    domain: [['move_type', 'in', ['out_invoice', 'out_refund']], ['state', '=', 'posted'], ...domain],
+    domain: [['move_type', 'in', ['out_invoice', 'out_refund']], ['state', '=', 'posted'], ['company_id', '=', conn.companyId], ['company_id.account_fiscal_country_id.code', '=', 'NO'], ...domain],
     fields: MOVE_FIELDS,
     order: 'invoice_date asc, id asc',
     limit: MAX_INVOICES + 1,
   }, fetchImpl));
-  if (!Array.isArray(moves)) throw new HttpError(502, `${BRAND} returned an unexpected invoice list.`);
   if (moves.length > MAX_INVOICES) throw new HttpError(400, `${BRAND} has more than ${MAX_INVOICES} invoices in this period. Choose a shorter period.`);
   if (moves.length === 0) return [];
   const moveIds = moves.map((m) => Number(m.id));
@@ -250,19 +270,20 @@ async function loadInvoices(conn, domain, fetchImpl) {
     }, fetchImpl),
     partnerIds.length ? odooCall(conn, 'res.partner', 'search_read', { domain: [['id', 'in', partnerIds]], fields: PARTNER_FIELDS, context: { active_test: false } }, fetchImpl) : Promise.resolve([]),
   ]);
-  const lineList = /** @type {any[]} */ (Array.isArray(lines) ? lines : []);
-  if (lineList.length > MAX_LINES) throw new HttpError(400, `${BRAND} returned more than ${MAX_LINES} invoice lines. Choose a shorter period.`);
-  const taxIds = [...new Set(lineList.flatMap((l) => (Array.isArray(l.tax_ids) ? l.tax_ids.map(Number) : [])))];
+  if (lines.length > MAX_LINES) throw new HttpError(400, `${BRAND} returned more than ${MAX_LINES} invoice lines. Choose a shorter period.`);
+  const taxIds = [...new Set(lines.flatMap((l) => (Array.isArray(l.tax_ids) ? l.tax_ids.map(Number) : [])))];
   const taxList = taxIds.length
     ? /** @type {any[]} */ (await odooCall(conn, 'account.tax', 'search_read', { domain: [['id', 'in', taxIds]], fields: TAX_FIELDS, context: { active_test: false } }, fetchImpl))
     : [];
-  const taxes = new Map((Array.isArray(taxList) ? taxList : []).map((t) => [Number(t.id), t]));
-  const partnerMap = new Map((Array.isArray(partners) ? partners : []).map((p) => [Number(p.id), p]));
+  const taxes = new Map(taxList.map((t) => [Number(t.id), t]));
+  const partnerMap = new Map(partners.map((p) => [Number(p.id), p]));
   /** @type {Map<number, any[]>} */
   const byMove = new Map();
-  for (const l of lineList) {
+  for (const l of lines) {
     const id = m2oId(l.move_id);
-    byMove.set(id, [...(byMove.get(id) ?? []), l]);
+    const bucket = byMove.get(id);
+    if (bucket) bucket.push(l);
+    else byMove.set(id, [l]);
   }
   return moves.map((m) => buildInvoice(m, byMove.get(Number(m.id)) ?? [], taxes, partnerMap.get(m2oId(m.commercial_partner_id))));
 }
@@ -275,8 +296,9 @@ async function loadInvoices(conn, domain, fetchImpl) {
  */
 export async function fetchApi(creds, fetchImpl = fetch) {
   const conn = connection(creds);
-  const from = isoDate(creds.from);
-  const to = isoDate(creds.to);
+  const from = day(creds.from);
+  const to = day(creds.to);
+  if (!from || !to) throw new HttpError(400, 'Enter both invoice dates.');
   if (from > to) throw new HttpError(400, 'The start date must be on or before the end date.');
   return loadInvoices(conn, [['invoice_date', '>=', from], ['invoice_date', '<=', to]], fetchImpl);
 }
@@ -285,32 +307,50 @@ export async function fetchApi(creds, fetchImpl = fetch) {
  * Reads one posted invoice or credit note again before importing it.
  * @param {OdooConn} conn
  * @param {number} id
+ * @param {string} revision
  * @param {import('../../lib/api-http.js').FetchLike} [fetchImpl]
  */
-export async function fetchInvoice(conn, id, fetchImpl = fetch) {
-  const [inv] = await loadInvoices(conn, [['id', '=', id]], fetchImpl);
-  if (!inv) throw new HttpError(404, `${BRAND} invoice ${id} is not a posted customer invoice or credit note.`);
+export async function fetchInvoice(conn, id, revision, fetchImpl = fetch) {
+  const [inv] = await loadInvoices(conn, [['id', '=', id], ['write_date', '=', revision]], fetchImpl);
+  if (!inv) throw new HttpError(409, 'This Odoo invoice changed or is unavailable. Fetch the list again.');
   return inv;
 }
 
 /**
- * Picks the ReAI customer-invoice VAT code for a line.
+ * Reads only the stored invoice report attachment. Odoo 20 serializes Binary as
+ * { filename, content, size }; content is standard Base64.
+ * @param {OdooConn} conn
+ * @param {OdooInvoice} inv
+ * @param {import('../../lib/api-http.js').FetchLike} fetchImpl
+ */
+async function fetchOriginalPdf(conn, inv, fetchImpl) {
+  const [attachment] = await odooCall(conn, 'ir.attachment', 'search_read', {
+    domain: [
+      ['id', '=', inv.pdfId], ['res_model', '=', 'account.move'], ['res_id', '=', inv.id],
+      ['res_field', '=', 'invoice_pdf_report_file'], ['mimetype', '=', 'application/pdf'],
+      ['file_size', '<=', MAX_PDF_BYTES],
+    ],
+    fields: ['name', 'raw'],
+    limit: 1,
+  }, fetchImpl);
+  const contentBase64 = str(attachment?.raw?.content);
+  if (!contentBase64.startsWith('JVBERi0') || contentBase64.length > Math.ceil(MAX_PDF_BYTES / 3) * 4) {
+    throw new HttpError(400, `${inv.number}: the original Odoo PDF is missing, unreadable or larger than 10 MiB.`);
+  }
+  const name = (str(attachment.name) || inv.number).replace(/[\\/]/g, '_').replace(/\.pdf$/i, '');
+  return { filename: `${name.slice(0, 251)}.pdf`, contentBase64 };
+}
+
+/**
  * @param {VatCode[]} codes
  * @param {OdooLine} line
- * @param {boolean} foreign
  */
-export function lineVatCode(codes, line, foreign) {
-  const usable = codes.filter((c) => !c.reverseCharge && Math.abs(c.rate - line.ratePct) < 0.001);
-  /** @param {string[]} prefer @param {string[]} types */
-  const pick = (prefer, types) => prefer.map((p) => usable.find((c) => c.code === p)).find(Boolean) ?? types.map((t) => usable.find((c) => c.vatType === t)).find(Boolean);
-  const match = line.ratePct > 0
-    ? pick(['3', '31', '33'], ['output_vat'])
-    : foreign
-      ? pick(['52'], ['exempt', 'outside_scope'])
-      : line.noTax
-        ? pick(['6', '5'], ['outside_scope', 'exempt'])
-        : pick(['5', '6'], ['exempt', 'outside_scope']);
-  if (!match) throw new HttpError(400, `ReAI has no invoice VAT code for ${line.ratePct}% in this company.`);
+export function lineVatCode(codes, line) {
+  const match = codes.find((code) => code.code === line.vatCode && !code.reverseCharge && code.rate === line.ratePct &&
+    (code.code === '6' ? code.vatType === 'outside_scope' : code.code === '0' ? code.vatType === 'exempt' : code.vatType === 'output_vat'));
+  if (!match || (line.vatCode === '0' && codes.some((code) => code.vatType === 'output_vat'))) {
+    throw new HttpError(400, `ReAI cannot book "${line.itemName}" with Odoo VAT code ${line.vatCode === '0' ? '(no tax)' : line.vatCode}.`);
+  }
   return match.code;
 }
 
@@ -339,10 +379,9 @@ async function ensureCustomer(env, auth, c) {
       privateContact: !c.isCompany,
       ...(c.orgnr ? { organizationNumber: c.orgnr } : {}),
       ...(c.email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email) ? { email: c.email } : {}),
-      ...(c.address ? { addressPart1: c.address } : {}),
-      ...(c.address2 ? { addressPart2: c.address2 } : {}),
-      ...(c.zip ? { postalCode: c.zip } : {}),
-      ...(c.city ? { city: c.city } : {}),
+      ...(c.address && c.city ? { addressPart1: c.address, city: c.city,
+        ...(c.address2 ? { addressPart2: c.address2 } : {}),
+        ...(c.zip ? { postalCode: c.zip } : {}) } : {}),
       countryCode: c.countryCode,
     },
   }));
@@ -360,8 +399,9 @@ function sourceInstance(conn) {
  * @param {{ token: string, tenantId: number }} auth
  * @param {OdooConn} conn
  * @param {OdooInvoice} inv
+ * @param {import('../../lib/api-http.js').FetchLike} [fetchImpl]
  */
-async function importInvoice(env, auth, conn, inv) {
+export async function importInvoice(env, auth, conn, inv, fetchImpl = fetch) {
   const instance = sourceInstance(conn);
   const externalReference = `odoo:${instance}:${inv.id}`.slice(0, 100);
   const existing = /** @type {{ items: Array<{ id: number | null, number: string, invoiceId?: number | null, invoiceNumber?: string | null }> }} */ (
@@ -370,19 +410,21 @@ async function importInvoice(env, auth, conn, inv) {
   const dup = existing.items[0];
   if (dup?.id && dup.invoiceId) return { status: 'duplicate', number: String(dup.invoiceNumber ?? dup.number), id: dup.invoiceId, createdCustomer: false };
   if (inv.problem) throw new HttpError(400, `${inv.number}: ${inv.problem}.`);
-  const codes = /** @type {VatCode[]} */ (await reaiRequest(env, '/api/vat-codes', { ...auth, query: { usage: 'customer_invoice' } }));
-  const foreign = inv.customer.countryCode !== 'NO';
-  const vatCodes = inv.lines.map((l) => lineVatCode(codes, l, foreign));
-  /** @type {{ id: number, number: string, lines: Array<{ id: number, netAmount?: number | null, taxAmount?: number | null }> }} */
-  let order;
+  const [codes, originalPdf] = await Promise.all([
+    reaiRequest(env, '/api/vat-codes', { ...auth, query: { usage: 'customer_invoice' } }),
+    fetchOriginalPdf(conn, inv, fetchImpl),
+  ]);
+  const orderLines = inv.lines.map((l) => ({
+    itemName: l.itemName, quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount,
+    vatCode: lineVatCode(/** @type {VatCode[]} */ (codes), l),
+  }));
+  let orderId = dup?.id;
   let createdCustomer = false;
-  if (dup?.id) {
-    order = /** @type {typeof order} */ (await reaiRequest(env, `/api/orders/${dup.id}`, auth));
-  } else {
+  if (!orderId) {
     const customer = await ensureCustomer(env, auth, inv.customer);
     createdCustomer = customer.created;
     const dueDays = inv.isCredit ? 0 : Math.max(0, Math.round((Date.parse(inv.dueDate) - Date.parse(inv.issueDate)) / 86_400_000));
-    order = /** @type {typeof order} */ (await reaiRequest(env, '/api/orders', {
+    const order = /** @type {{ id: number }} */ (await reaiRequest(env, '/api/orders', {
       ...auth,
       method: 'POST',
       body: {
@@ -393,17 +435,17 @@ async function importInvoice(env, auth, conn, inv) {
         orderDate: inv.issueDate,
         externalReference,
         comment: `${BRAND} ${inv.number}`.slice(0, 500),
-        orderLines: inv.lines.map((l, i) => ({ itemName: l.itemName, quantity: l.quantity, unitPrice: l.unitPrice, ...(l.discount ? { discount: l.discount } : {}), vatCode: vatCodes[i] })),
+        orderLines,
       },
     }));
+    orderId = order.id;
   }
-  const orderLines = Array.isArray(order.lines) ? order.lines : [];
-  if (orderLines.length !== inv.lines.length) throw new HttpError(409, `ReAI order ${order.number} does not have the same lines as ${BRAND} ${inv.number}. Delete the order in ReAI and import again.`);
-  // Keep Odoo's exact line amounts where ReAI's own calculation differs by rounding.
-  const overrides = orderLines
-    .map((ol, i) => ({ ol, l: /** @type {OdooLine} */ (inv.lines[i]) }))
-    .filter(({ ol, l }) => minor(ol.netAmount) !== l.netMinor || minor(ol.taxAmount) !== l.vatMinor)
-    .map(({ ol, l }) => ({ orderLineId: ol.id, netAmount: l.netMinor / 100, taxAmount: l.vatMinor / 100 }));
+  const snapshotLines = inv.lines.map(({ itemName, quantity, unitPrice, vatCode, netMinor, vatMinor }) => ({
+    orderId, itemName, quantity, unitPrice, vatCode,
+    accountNumber: SALES_ACCOUNTS.get(vatCode),
+    netAmount: netMinor / 100,
+    taxAmount: vatMinor / 100,
+  }));
   const invoice = /** @type {{ id: number, number: string, webUrl?: string }} */ (await reaiRequest(env, '/api/invoices/import', {
     ...auth,
     method: 'POST',
@@ -415,8 +457,9 @@ async function importInvoice(env, auth, conn, inv) {
       issueDate: inv.issueDate,
       ...(inv.isCredit ? {} : { dueDate: inv.dueDate }),
       accounting: 'book',
-      orderId: order.id,
-      ...(overrides.length ? { lines: overrides } : {}),
+      orderId,
+      snapshotLines,
+      originalPdf,
       ...(inv.roundingMinor ? { payableRoundingAmount: inv.roundingMinor / 100 } : {}),
       ...(inv.paymentReference ? { paymentReference: inv.paymentReference } : {}),
     },
@@ -426,11 +469,11 @@ async function importInvoice(env, auth, conn, inv) {
 
 /** @returns {OdooInvoice[]} */
 function sampleInvoices() {
-  const taxes = new Map([[1, { id: 1, name: '25%', amount: 25, amount_type: 'percent', type_tax_use: 'sale' }], [2, { id: 2, name: '15%', amount: 15, amount_type: 'percent', type_tax_use: 'sale' }]]);
-  const partner = { id: 7, name: 'Fjord Interiør AS', vat: 'NO923609016MVA', company_registry: false, email: 'post+odoo@aiak.no', street: 'Storgata 1', street2: false, zip: '0155', city: 'Oslo', country_code: 'NO', is_company: true };
+  const taxes = new Map([[1, { id: 1, name: '25%', amount: 25, amount_type: 'percent', type_tax_use: 'sale', l10n_no_standard_code: '3' }], [2, { id: 2, name: '15%', amount: 15, amount_type: 'percent', type_tax_use: 'sale', l10n_no_standard_code: '31' }]]);
+  const partner = { id: 7, name: 'Fjord Interiør AS', vat: 'NO923609016MVA', email: 'billing@example.com', street: 'Storgata 1', street2: false, zip: '0155', city: 'Oslo', country_code: 'NO', is_company: true };
   return [
     buildInvoice(
-      { id: 41, name: 'INV/2026/00041', move_type: 'out_invoice', invoice_date: '2026-10-03', invoice_date_due: '2026-10-17', commercial_partner_id: [7, 'Fjord Interiør AS'], currency_id: [33, 'NOK'], amount_untaxed: 12400, amount_tax: 3100, amount_total: 15500, payment_reference: 'INV/2026/00041', payment_state: 'paid' },
+      { id: 41, company_id: [1, 'Example Company'], invoice_pdf_report_id: [41, 'invoice.pdf'], name: 'INV/2026/00041', move_type: 'out_invoice', invoice_date: '2026-10-03', invoice_date_due: '2026-10-17', commercial_partner_id: [7, 'Fjord Interiør AS'], currency_id: [33, 'NOK'], amount_untaxed: 12400, amount_tax: 3100, amount_total: 15500, payment_reference: 'INV/2026/00041', payment_state: 'paid' },
       [
         { move_id: [41, 'INV/2026/00041'], display_type: 'product', name: '[DESK] Skrivebord eik', quantity: 2, discount: 0, price_subtotal: 9800, price_total: 12250, tax_ids: [1] },
         { move_id: [41, 'INV/2026/00041'], display_type: 'product', name: 'Montering', quantity: 2, discount: 0, price_subtotal: 2600, price_total: 3250, tax_ids: [1] },
@@ -439,21 +482,21 @@ function sampleInvoices() {
       partner,
     ),
     buildInvoice(
-      { id: 44, name: 'RINV/2026/00003', move_type: 'out_refund', invoice_date: '2026-10-09', invoice_date_due: '2026-10-09', commercial_partner_id: [7, 'Fjord Interiør AS'], currency_id: [33, 'NOK'], amount_untaxed: 1300, amount_tax: 325, amount_total: 1625, payment_reference: false, payment_state: 'not_paid' },
+      { id: 44, company_id: [1, 'Example Company'], invoice_pdf_report_id: [44, 'invoice.pdf'], name: 'RINV/2026/00003', move_type: 'out_refund', invoice_date: '2026-10-09', invoice_date_due: '2026-10-09', commercial_partner_id: [7, 'Fjord Interiør AS'], currency_id: [33, 'NOK'], amount_untaxed: 1300, amount_tax: 325, amount_total: 1625, payment_reference: false, payment_state: 'not_paid' },
       [{ move_id: [44, 'RINV/2026/00003'], display_type: 'product', name: 'Montering', quantity: 1, discount: 0, price_subtotal: 1300, price_total: 1625, tax_ids: [1] }],
       taxes,
       partner,
     ),
     buildInvoice(
-      { id: 47, name: 'INV/2026/00047', move_type: 'out_invoice', invoice_date: '2026-10-12', invoice_date_due: '2026-10-26', commercial_partner_id: [9, 'Kari Nordmann'], currency_id: [33, 'NOK'], amount_untaxed: 800, amount_tax: 120, amount_total: 920, payment_reference: false, payment_state: 'not_paid' },
+      { id: 47, company_id: [1, 'Example Company'], invoice_pdf_report_id: [47, 'invoice.pdf'], name: 'INV/2026/00047', move_type: 'out_invoice', invoice_date: '2026-10-12', invoice_date_due: '2026-10-26', commercial_partner_id: [9, 'Kari Nordmann'], currency_id: [33, 'NOK'], amount_untaxed: 800, amount_tax: 120, amount_total: 920, payment_reference: false, payment_state: 'not_paid' },
       [{ move_id: [47, 'INV/2026/00047'], display_type: 'product', name: 'Lunsj', quantity: 1, discount: 0, price_subtotal: 800, price_total: 920, tax_ids: [1, 2] }],
       taxes,
-      { id: 9, name: 'Kari Nordmann', vat: false, company_registry: false, email: false, street: false, street2: false, zip: false, city: false, country_code: 'NO', is_company: false },
+      { id: 9, name: 'Kari Nordmann', vat: false, email: false, street: false, street2: false, zip: false, city: false, country_code: 'NO', is_company: false },
     ),
   ];
 }
 
-/** @param {{ invoices: OdooInvoice[], creds: Record<string, string>, isSample: boolean }} state */
+/** @param {{ invoices: OdooInvoice[], importTarget?: { conn: OdooConn, tenantId: number, companyName: string } }} state */
 function renderPreview(state) {
   const ready = state.invoices.filter((i) => !i.problem);
   const currencies = [...new Set(ready.map((i) => i.currency))];
@@ -461,8 +504,9 @@ function renderPreview(state) {
   return reaiCard({
     eyebrow: 'ODOO INVOICING → REAI',
     title: `${state.invoices.length} posted invoices and credit notes`,
-    badge: state.isSample ? reaiBadge({ text: 'Synthetic sample', tone: 'accent' }) : reaiBadge({ text: `${ready.length} ready`, tone: ready.length ? 'success' : 'warn' }),
+    badge: !state.importTarget ? reaiBadge({ text: 'Synthetic sample', tone: 'accent' }) : reaiBadge({ text: `${ready.length} ready`, tone: ready.length ? 'success' : 'warn' }),
     body: html`
+      ${state.importTarget ? html`<p>Odoo: <strong>${state.invoices[0]?.company}</strong> · ReAI: <strong>${state.importTarget.companyName}</strong></p>` : ''}
       <div class="metric-grid">
         ${reaiMetric({ label: 'Invoices', value: String(ready.filter((i) => !i.isCredit).length), detail: 'Imported with the Odoo number' })}
         ${reaiMetric({ label: 'Credit notes', value: String(ready.filter((i) => i.isCredit).length), detail: 'Imported as negative invoices' })}
@@ -477,19 +521,21 @@ function renderPreview(state) {
           <td class="num">${formatMinor(i.netMinor)} ${i.currency}</td><td class="num">${formatMinor(i.vatMinor)}</td><td class="num">${formatMinor(i.totalMinor)}</td>
           <td>${i.problem
             ? reaiBadge({ text: i.problem, tone: 'warn' })
-            : state.isSample
+            : !state.importTarget
               ? html`<span class="muted-note">Demo only</span>`
-              : html`<form hx-post="${BASE_PATH}/import" hx-target="#${SLUG}-row-${i.id}" hx-swap="outerHTML">
+              : html`<form hx-post="${BASE_PATH}/import" hx-include="#od-key" hx-target="#od-result-${i.id}" hx-swap="innerHTML" hx-disabled-elt="find button">
                   <input type="hidden" name="moveId" value="${i.id}">
-                  <input type="hidden" name="baseUrl" value="${state.creds.baseUrl ?? ''}">
-                  <input type="hidden" name="database" value="${state.creds.database ?? ''}">
-                  <input type="hidden" name="apiKey" value="${state.creds.apiKey ?? ''}">
-                  <button type="submit" class="button primary">Import</button>
-                </form>`}</td>
+                  <input type="hidden" name="revision" value="${i.revision}">
+                  <input type="hidden" name="baseUrl" value="${state.importTarget.conn.origin}">
+                  <input type="hidden" name="database" value="${state.importTarget.conn.database}">
+                  <input type="hidden" name="companyId" value="${state.importTarget.conn.companyId}">
+                  <input type="hidden" name="tenantId" value="${state.importTarget.tenantId}">
+                  <button type="submit" class="button primary">Import and book</button>
+                </form><div id="od-result-${i.id}" aria-live="polite"></div>`}</td>
         </tr>`)}</tbody>
       </table></div>
-      <p class="muted-note">Each invoice is read again from Odoo and imported into ReAI with its Odoo number, dates, lines excluding VAT, VAT rate and currency, and booked by ReAI. The customer is matched by organization number, email or name, or created. Credit notes are imported as negative invoices; apply them to the original invoice in ReAI. Payments are not imported.</p>
-      ${state.isSample ? reaiCallout({ tone: 'info', body: 'Sample Odoo invoices loaded. Connect to ReAI and fetch with your Odoo address and API key above.' }) : ''}
+      <p class="muted-note">ReAI books each invoice with its original Odoo PDF. Verify the companies and totals before booking. Match payments and apply credit notes to their invoices in ReAI.</p>
+      ${!state.importTarget ? reaiCallout({ tone: 'info', body: 'Sample Odoo invoices loaded. Connect to ReAI and fetch with your Odoo address and API key above.' }) : ''}
     `,
   });
 }
@@ -513,11 +559,12 @@ export async function handle(request, env) {
         ${reaiCard({
           eyebrow: 'LIVE ODOO JSON-2 API',
           title: 'Fetch posted invoices',
-          body: html`<p class="muted-note">Needs Odoo 19 or later; on Odoo Online the external API is part of the Custom plan. In Odoo click your avatar, My Preferences, Security, Add API Key. The key is used only for these requests and is never stored.</p>
+          body: html`<p class="muted-note">Use Odoo 20 with Norwegian accounting. Odoo Online requires the Custom plan for API access. Create a key under Preferences → Account Security → New API Key.</p>
             <form class="stack" hx-post="${BASE_PATH}/fetch-api" hx-target="#${SLUG}-output" hx-swap="innerHTML">
               <div class="mapping-grid">
                 <div class="field"><label for="od-url">Odoo address</label><input id="od-url" name="baseUrl" type="url" required placeholder="https://mycompany.odoo.com"></div>
                 <div class="field"><label for="od-db">Database (optional)</label><input id="od-db" name="database" type="text" autocomplete="off" placeholder="mycompany"></div>
+                <div class="field"><label for="od-company">Odoo company ID</label><input id="od-company" name="companyId" type="number" min="1" step="1" required></div>
                 <div class="field"><label for="od-key">API key</label><input id="od-key" name="apiKey" type="password" autocomplete="off" required></div>
                 <div class="field"><label for="od-from">Invoice date from</label><input id="od-from" name="from" type="date" value="${today.slice(0, 7)}-01" required></div>
                 <div class="field"><label for="od-to">Invoice date to</label><input id="od-to" name="to" type="date" value="${today}" required></div>
@@ -536,29 +583,34 @@ export async function handle(request, env) {
   if (request.method !== 'POST') return errorResponse('Method not allowed.', 405);
   const originError = requireSameOrigin(request);
   if (originError) return originError;
-  if (pathname === `${BASE_PATH}/sample`) return htmlResponse(renderPreview({ invoices: sampleInvoices(), creds: {}, isSample: true }));
+  if (pathname === `${BASE_PATH}/sample`) return htmlResponse(renderPreview({ invoices: sampleInvoices() }));
   try {
     const form = await request.formData();
     /** @type {Record<string, string>} */ const creds = {};
     for (const [k, v] of form.entries()) creds[k] = String(v);
+    const session = await readSession(env, request);
+    if (!session || session.tenantId <= 0) throw new HttpError(401, 'Connect to ReAI and choose a company above first.');
     if (pathname === `${BASE_PATH}/fetch-api`) {
       const invoices = await fetchApi(creds);
-      if (invoices.length === 0) throw new HttpError(400, `${BRAND} has no posted customer invoices or credit notes in this period.`);
-      return htmlResponse(renderPreview({ invoices, creds: { baseUrl: creds.baseUrl ?? '', database: creds.database ?? '', apiKey: creds.apiKey ?? '' }, isSample: false }));
+      if (invoices.length === 0) throw new HttpError(400, 'No posted customer invoices or credit notes for this Norwegian Odoo company and period.');
+      const companyName = session.tenants.find((tenant) => tenant.id === session.tenantId)?.companyName ?? String(session.tenantId);
+      return htmlResponse(renderPreview({ invoices, importTarget: { conn: connection(creds), tenantId: session.tenantId, companyName } }));
     }
     if (pathname === `${BASE_PATH}/import`) {
-      const session = await readSession(env, request);
-      if (!session || session.tenantId <= 0) throw new HttpError(401, 'Connect to ReAI and choose a company above first.');
-      const id = Number(creds.moveId ?? '0');
-      if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Fetch the invoices from Odoo again.');
+      if (Number(creds.tenantId) !== session.tenantId) throw new HttpError(409, 'The ReAI company changed. Fetch the list again.');
+      const id = Number(creds.moveId);
+      const revision = creds.revision ?? '';
+      if (!Number.isSafeInteger(id) || id <= 0 || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(revision)) {
+        throw new HttpError(400, 'Fetch the invoices from Odoo again.');
+      }
       const conn = connection(creds);
-      const inv = await fetchInvoice(conn, id);
+      const inv = await fetchInvoice(conn, id, revision);
       const auth = { token: session.accessToken, tenantId: session.tenantId };
       const result = await importInvoice(env, auth, conn, inv);
       const href = ('webUrl' in result && result.webUrl) || `${reaiOrigin(env)}/invoice/${result.id}?tenantId=${session.tenantId}`;
-      return htmlResponse(html`<tr id="${SLUG}-row-${id}"><td colspan="7">${result.status === 'duplicate'
+      return htmlResponse(html`${result.status === 'duplicate'
         ? reaiBadge({ text: `Already in ReAI as invoice ${result.number}`, tone: 'warn' })
-        : reaiBadge({ text: `Imported ${inv.number}`, tone: 'success' })} <a href="${href}" target="_blank" rel="noopener">Invoice ${result.number} ↗</a>${result.createdCustomer ? ' · new customer' : ''}</td></tr>`);
+        : reaiBadge({ text: `Imported ${inv.number}`, tone: 'success' })} <a href="${href}" target="_blank" rel="noopener">Invoice ${result.number} ↗</a>${result.createdCustomer ? ' · new customer' : ''}`);
     }
   } catch (err) {
     return htmlResponse(reaiCallout({ tone: 'danger', title: `${BRAND} error`, body: err instanceof Error ? err.message : 'Failed.' }));
