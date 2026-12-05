@@ -35,6 +35,15 @@ try {
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, await response.text());
   }
+  for (const downloadRoute of ['/app/svenn/template.csv']) {
+    const response = await worker.fetch(new Request(new URL(downloadRoute, 'https://apps.reai.no')), {});
+    if (!response.ok) {
+      throw new Error(`${downloadRoute} returned HTTP ${response.status}.`);
+    }
+    const file = join(rendered, downloadRoute.replace(/^\//, ''));
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, await response.text());
+  }
   hooks.deregister();
   const result = spawnSync(process.execPath, [
     join(root, 'tools/lint.mjs'), '-dir', root, '-rendered-html', rendered, ...process.argv.slice(2),
