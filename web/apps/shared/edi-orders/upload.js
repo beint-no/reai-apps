@@ -36,3 +36,21 @@ if (form instanceof HTMLFormElement && fileInput instanceof HTMLInputElement &&
     }
   });
 }
+
+const prompt = document.querySelector('#edi-agent-prompt');
+const copyButton = document.querySelector('#edi-copy-prompt');
+const copyStatus = document.querySelector('#edi-copy-status');
+
+if (prompt instanceof HTMLTextAreaElement && copyButton instanceof HTMLButtonElement && copyStatus) {
+  copyButton.hidden = false;
+  copyButton.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(prompt.value);
+      copyStatus.textContent = 'Prompt copied.';
+    } catch {
+      prompt.focus();
+      prompt.select();
+      copyStatus.textContent = 'Prompt selected. Use your device’s copy command.';
+    }
+  });
+}
