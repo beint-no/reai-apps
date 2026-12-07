@@ -770,6 +770,13 @@
     "path": "web/worker/apps/nexudus/",
     "route": "/app/nexudus/"
   },
+  "edi-orders-web": {
+    "name": "ReAI EDI Order Import",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/edi-orders/",
+    "route": "/app/edi-orders/"
+  },
   "odoo-web": {
     "name": "ReAI Odoo Invoicing",
     "platform": "web",

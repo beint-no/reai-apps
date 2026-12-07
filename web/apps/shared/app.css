@@ -209,6 +209,21 @@
     gap: 20px;
   }
 
+  [data-edi-orders] {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
+
+    & input[type="file"] {
+      inline-size: 100%;
+    }
+
+    @media (width <= 480px) {
+      & .data-table :is(th, td) {
+        padding-inline: 8px;
+      }
+    }
+  }
+
   .stack-sm {
     display: grid;
     gap: 12px;
