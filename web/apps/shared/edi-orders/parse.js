@@ -170,7 +170,7 @@ function parseEdifact(source) {
         break;
       case 'LIN':
         if (second?.[0] || segment[4]?.some(Boolean)) {
-          throw new Error('EDIFACT line actions and sub-lines are outside this pilot.');
+          throw new Error('Use an EDIFACT order with standard lines and no line actions or sub-lines.');
         }
         line = { number: first?.[0] ?? '', gtin: gtinFrom(third), quantity: '', unit: '' };
         order.lines.push(line);
