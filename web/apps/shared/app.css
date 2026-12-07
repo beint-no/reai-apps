@@ -217,6 +217,11 @@
       inline-size: 100%;
     }
 
+    & textarea {
+      inline-size: 100%;
+      resize: vertical;
+    }
+
     @media (width <= 480px) {
       & .data-table :is(th, td) {
         padding-inline: 8px;
@@ -313,6 +318,7 @@
   input[type="password"],
   input[type="url"],
   input[type="number"],
+  [data-edi-orders] textarea,
   select {
     font: inherit;
     font-size: 14px;
