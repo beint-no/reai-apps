@@ -36,7 +36,7 @@ function page(session, content, status = 200) {
         </section>
         ${renderConnectPanel(session, CLIENT)}
         ${content}
-        <p class="muted-note">Pilot · <a href="${SOURCE}">Open-source code and limitations</a></p>
+        <p class="muted-note"><a href="${SOURCE}">Open-source code and usage guide</a></p>
       </div>
     `,
   }), status);
@@ -57,8 +57,8 @@ function upload() {
         <div id="edi-file-error" role="alert"></div>
         <div class="inline-row">
           <button type="submit" class="button primary" id="edi-preview-button" disabled>Read order</button>
-          <a href="${ASSETS}/example-order.xml" download>Example XML</a>
-          <a href="${ASSETS}/example-order.txt" download="example-order.edi">Example EDIFACT</a>
+          <a href="${ASSETS}/example-order.xml" target="_blank" rel="noopener">View example XML</a>
+          <a href="${ASSETS}/example-order.txt" target="_blank" rel="noopener">View example EDIFACT</a>
         </div>
       </form>
     `,
@@ -122,7 +122,7 @@ function review(order, rows, customer, company, currency, reviewed) {
     body: html`
       ${orderDetails(order)}
       <p><strong>ReAI customer</strong> ${customer} · <strong>Company</strong> ${company}</p>
-      <p class="muted-note">This pilot uses ReAI catalog prices in ${currency}. Check the original prices, discounts and delivery details in ReAI before fulfilling or invoicing.</p>
+      <p class="muted-note">Orders use ReAI catalog prices in ${currency}. Check the original prices, discounts and delivery details in ReAI before fulfilling or invoicing.</p>
       <div class="table-wrap" role="region" aria-label="Order lines" tabindex="0">
         <table class="data-table">
           <thead><tr><th scope="col">ReAI product</th><th scope="col" class="num">Quantity</th><th scope="col" class="num">Unit price</th></tr></thead>
@@ -230,7 +230,7 @@ export async function handle(request, env) {
     const existing = await findImportedOrder(env, credentials, reference);
     if (existing) return page(session, html`${complete(env, existing, true)}${upload()}`);
     if (order.currency && order.currency !== tenant.currencyCode) {
-      throw new HttpError(400, `This file uses ${order.currency}. The pilot uses the catalog prices in the selected company's currency (${tenant.currencyCode}).`);
+      throw new HttpError(400, `This file uses ${order.currency}. ReAI catalog prices are in the selected company's currency (${tenant.currencyCode}).`);
     }
     const rows = await resolveLines(env, credentials, order);
     const lines = rows.flatMap(({ line }) => line ? [line] : []);

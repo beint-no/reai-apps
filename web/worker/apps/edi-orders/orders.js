@@ -54,7 +54,7 @@ export function readOrder(json) {
       throw new HttpError(400, `Line ${line.number} needs a positive quantity with up to two decimal places.`);
     }
     if (!['', 'C62', 'H87', 'PCE', 'EA'].includes(line.unit)) {
-      throw new HttpError(400, `Line ${line.number} uses unit ${line.unit}. This pilot imports piece quantities only.`);
+      throw new HttpError(400, `Line ${line.number} uses unit ${line.unit}. Use piece quantities.`);
     }
   }
   return order;
