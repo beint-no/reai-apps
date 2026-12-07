@@ -16,6 +16,7 @@ import { handle as app_dintero } from './worker/apps/dintero/index.js';
 import { handle as app_driversnote } from './worker/apps/driversnote/index.js';
 import { handle as app_duell } from './worker/apps/duell/index.js';
 import { handle as app_easypractice } from './worker/apps/easypractice/index.js';
+import { handle as app_edi_orders } from './worker/apps/edi-orders/index.js';
 import { handle as app_eduadmin } from './worker/apps/eduadmin/index.js';
 import { handle as app_extendago } from './worker/apps/extendago/index.js';
 import { handle as app_favrit } from './worker/apps/favrit/index.js';
@@ -135,6 +136,7 @@ const ROUTES = {
   'driversnote': app_driversnote,
   'duell': app_duell,
   'easypractice': app_easypractice,
+  'edi-orders': app_edi_orders,
   'eduadmin': app_eduadmin,
   'extendago': app_extendago,
   'favrit': app_favrit,
