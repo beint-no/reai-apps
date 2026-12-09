@@ -18,6 +18,7 @@ web/public/
 web/.lyn/
 web/node_modules/
 web/.wrangler/
+web/.cloudflare/
 .wrangler/
 web/data/releases.json
 .dev.vars
