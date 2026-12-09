@@ -21,9 +21,9 @@ npm --prefix web ci
 tools/web/build.py --offline
 
 # Local preview (static catalog + Worker SSR/HTMX apps) with a throwaway session secret
-(cd web && npm exec -- wrangler dev --var SESSION_SECRET:$(openssl rand -hex 32))
+(cd web && SESSION_SECRET=$(openssl rand -hex 32) npm exec -- cf dev)
 
-# Deploy to apps.reai.no (requires CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and SESSION_SECRET set on Worker)
+# Deploy to apps.reai.no with cf (requires CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and SESSION_SECRET set on the Worker)
 tools/web/deploy.py
 ```
 
@@ -41,17 +41,17 @@ or `npm --prefix web run lint:api -- --update` to refresh the committed index.
 
 ## Production deployment
 
-The Web platform workflow verifies pull requests offline. A push to main touching `web/`, `tools/web/`, `apps.json` or the workflow itself builds the catalog with published releases, runs the checks and deploys that commit and its verified assets. The `web-production` GitHub environment accepts only the main branch and supplies `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the deployment step. The token has Editor access to the individual `apps-reai-no` Worker. CI runs Wrangler deploy so changes to Worker code, assets and Durable Object migrations ship together. CI uses the existing domain and omits routes from its deployment configuration. Operators can apply routing changes with the local deployment command and zone access.
+The Web platform workflow verifies pull requests offline. A push to main touching `web/`, `tools/web/`, `apps.json` or the workflow itself builds the catalog with published releases, runs the checks and deploys that commit and its verified assets. The `web-production` GitHub environment accepts only the main branch and supplies `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the deployment step. The token has Editor access to the individual `apps-reai-no` Worker. The Worker is configured in `web/cloudflare.config.ts` and deployed with Cloudflare's `cf` CLI, pinned in `web/package.json`; `cf` bundles through the pinned Wrangler. CI runs `cf build --mode ci` and `cf deploy --prebuilt` so Worker code, assets and Durable Objects ship together. The `ci` mode leaves out `domains`, so CI keeps the existing custom domain without zone access. Operators can apply domain changes with the local deployment command and zone access.
 
 ## Production secret
 
-Before deploying live auth, set the Worker secret once:
+`SESSION_SECRET` is declared in `web/cloudflare.config.ts`, so a deploy fails if the Worker does not have it. To set or rotate it, pass the value on stdin:
 
 ```sh
-wrangler secret put SESSION_SECRET --config web/wrangler.jsonc
+openssl rand -hex 32 | (cd web && npm exec -- cf workers secrets update SESSION_SECRET --worker apps-reai-no --type secret_text)
 ```
 
-`wrangler dev` serves the Worker under the `apps.reai.no` route host, so pass a throwaway secret as above (the Worker only generates one itself when the request URL is `localhost` or `127.0.0.1`). Any other host fails closed if `SESSION_SECRET` is unset.
+`cf dev` serves the Worker under the `apps.reai.no` route host, so pass a throwaway secret as above (the Worker only generates one itself when the request URL is `localhost` or `127.0.0.1`). Any other host fails closed if `SESSION_SECRET` is unset.
 
 ## Languages and front page
 

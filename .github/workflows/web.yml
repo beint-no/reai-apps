@@ -74,7 +74,7 @@ jobs:
         with:
           name: web-public
           path: web/public
-      - name: Install pinned Wrangler
+      - name: Install pinned cf and Wrangler
         working-directory: web
         run: npm ci
       - name: Deploy Worker and assets
@@ -88,6 +88,5 @@ jobs:
             echo "::error::A newer web change is on main. Use its deployment run."
             exit 1
           fi
-          # The existing custom domain already serves new versions of this Worker.
-          jq 'del(.routes, .route)' wrangler.jsonc > wrangler.ci.json
-          npm exec -- wrangler deploy --config wrangler.ci.json --message "$GITHUB_SHA"
+          npm exec -- cf build --mode ci
+          npm exec -- cf deploy --prebuilt --mode ci --message "$GITHUB_SHA"

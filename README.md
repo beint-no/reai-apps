@@ -28,7 +28,7 @@ Scripts run with [uv](https://docs.astral.sh/uv/) and Python 3.15.
 # Web: build, strict typecheck and tests; preview; deploy
 npm --prefix web ci
 uv run --script tools/web/build.py --offline
-wrangler dev --config web/wrangler.jsonc
+(cd web && SESSION_SECRET=$(openssl rand -hex 32) npm exec -- cf dev)
 uv run --script tools/web/deploy.py
 
 # Mac (Swift version pinned in .swift-version; app ids from apps.json)
