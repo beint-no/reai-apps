@@ -204,7 +204,6 @@ const APP_LINKS = [
   ['/app/workfeed/', 'Workfeed'],
   ['/app/4human/', '4human'],
   ['/app/mynt/', 'Mynt'],
-  ['/app/provet-cloud/', 'Provet Cloud'],
   ['/app/psykbase/', 'PsykBase'],
   ['/app/pindena/', 'Pindena'],
 ];

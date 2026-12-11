@@ -539,13 +539,6 @@
     "path": "web/worker/apps/proteria/",
     "route": "/app/proteria/"
   },
-  "provet-cloud-web": {
-    "name": "ReAI Provet Cloud Veterinary Sales Accounting",
-    "platform": "web",
-    "industry": "operations",
-    "path": "web/worker/apps/provet-cloud/",
-    "route": "/app/provet-cloud/"
-  },
   "psykbase-web": {
     "name": "ReAI PsykBase Clinic Invoice Accounting",
     "platform": "web",
