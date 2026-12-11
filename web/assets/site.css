@@ -105,6 +105,7 @@ button:focus-visible {
 .footer-nav {
   display: flex;
   flex-wrap: wrap;
+  flex-wrap: balance;
   align-items: center;
   gap: 20px;
   font-size: 14px;
@@ -166,6 +167,7 @@ button:focus-visible {
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
+  flex-wrap: balance;
   gap: 12px;
   margin-top: 22px;
 }
@@ -223,6 +225,7 @@ button:focus-visible {
 .filter-pills {
   display: flex;
   flex-wrap: wrap;
+  flex-wrap: balance;
   gap: 6px;
 }
 
@@ -280,6 +283,7 @@ button:focus-visible {
   & ul {
     display: flex;
     flex-wrap: wrap;
+    flex-wrap: balance;
     gap: 6px;
     margin: 0;
     padding: 0;
@@ -351,6 +355,7 @@ button:focus-visible {
 .card-badges {
   display: flex;
   flex-wrap: wrap;
+  flex-wrap: balance;
   gap: 6px;
 }
 
@@ -392,6 +397,11 @@ button:focus-visible {
     color: var(--brand-hover);
   }
 
+  & h2 a:navigation-source,
+  & h3 a:navigation-source {
+    view-transition-name: app-detail-title;
+  }
+
   & p {
     margin: 0;
     font-size: 13px;
@@ -404,6 +414,7 @@ button:focus-visible {
 .card-actions {
   display: flex;
   flex-wrap: wrap;
+  flex-wrap: balance;
   align-items: center;
   gap: 14px;
 }
@@ -472,6 +483,7 @@ button:focus-visible {
     font-size: clamp(32px, 4.5vw, 48px);
     line-height: 1.08;
     letter-spacing: -0.03em;
+    view-transition-name: app-detail-title;
   }
 }
 
@@ -494,6 +506,7 @@ button:focus-visible {
 .detail-actions {
   display: flex;
   flex-wrap: wrap;
+  flex-wrap: balance;
   align-items: flex-start;
   gap: 12px;
 }
@@ -507,6 +520,7 @@ button:focus-visible {
 .download-row {
   display: flex;
   flex-wrap: wrap;
+  flex-wrap: balance;
   gap: 10px;
 }
 
@@ -519,6 +533,7 @@ button:focus-visible {
 .source-links {
   display: flex;
   flex-wrap: wrap;
+  flex-wrap: balance;
   align-items: center;
   gap: 18px;
 }
@@ -555,6 +570,18 @@ button:focus-visible {
   & .table-scroll {
     overflow-x: auto;
     margin: 18px 0;
+  }
+
+  @supports named-feature(single-axis-scroll-container) {
+    & .table-scroll {
+      overflow: auto clip;
+    }
+
+    & thead {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
   }
 
   & table {

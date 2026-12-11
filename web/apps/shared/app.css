@@ -91,6 +91,7 @@
   .app-nav {
     display: flex;
     flex-wrap: wrap;
+    flex-wrap: balance;
     align-items: center;
     gap: 16px;
     font-size: 14px;
@@ -397,6 +398,18 @@
     border-radius: 12px;
   }
 
+  @supports named-feature(single-axis-scroll-container) {
+    .table-wrap {
+      overflow: auto clip;
+    }
+
+    .data-table thead {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+  }
+
   #svenn-preview {
     min-inline-size: 0;
   }
@@ -482,6 +495,7 @@
     background: var(--r-surface);
     color: var(--r-text);
     box-shadow: 0 24px 60px rgb(16 38 84 / 0.16);
+    overscroll-behavior: contain;
     opacity: 0;
     transform: translateY(6px) scale(0.98);
     transition: opacity 160ms ease, transform 160ms ease, overlay 160ms allow-discrete, display 160ms allow-discrete;
@@ -498,6 +512,8 @@
     }
 
     &::backdrop {
+      overflow: hidden;
+      overscroll-behavior: contain;
       background: rgb(11 28 69 / 0.28);
       backdrop-filter: blur(2px);
     }
