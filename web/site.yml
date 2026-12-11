@@ -75,7 +75,6 @@ endpoints:
   - /app/workfeed/
   - /app/4human/
   - /app/mynt/
-  - /app/provet-cloud/
   - /app/psykbase/
   - /app/pindena/
   - /app/bikedesk/

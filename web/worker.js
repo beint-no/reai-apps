@@ -67,7 +67,6 @@ import { handle as app_proresult } from './worker/apps/proresult/index.js';
 import { handle as app_svenn } from './worker/apps/svenn/index.js';
 export { SvennTimesheetWrite } from './worker/apps/svenn/timesheet-write.js';
 import { handle as app_proteria } from './worker/apps/proteria/index.js';
-import { handle as app_provet_cloud } from './worker/apps/provet-cloud/index.js';
 import { handle as app_psykbase } from './worker/apps/psykbase/index.js';
 import { handle as app_qliro } from './worker/apps/qliro/index.js';
 import { handle as app_qondor } from './worker/apps/qondor/index.js';
@@ -184,7 +183,6 @@ const ROUTES = {
   'prodsys': app_prodsys,
   'proresult': app_proresult,
   'proteria': app_proteria,
-  'provet-cloud': app_provet_cloud,
   'psykbase': app_psykbase,
   'qliro': app_qliro,
   'qondor': app_qondor,
