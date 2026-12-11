@@ -15,7 +15,6 @@ Free, open-source integrations and desktop apps for [ReAI](https://reai.no), the
 | `web/content/{nb,en}/` | Catalog and docs pages (Norwegian at `/`, English at `/en/`) | [web/AGENTS.md](web/AGENTS.md) |
 | `apple/<app>/`, `windows/<app>/` | Native Mac and Windows apps; each has its own README (install, permissions, storage) and `AGENTS.md` | the app's `README.md` |
 | `apps.json` | App identities, paths and download names; build matrices read it | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| `site/` | GitHub Pages download site and native update feeds | [AGENTS.md](AGENTS.md) |
 | `tools/` | Build, release and deploy tooling for each platform | `tools/<platform>/README.md` |
 
 Repository rules for people and coding agents: [AGENTS.md](AGENTS.md). Adding an app: [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -33,9 +32,6 @@ uv run --script tools/web/deploy.py
 
 # Mac (Swift version pinned in .swift-version; app ids from apps.json)
 tools/apple/build.py <app>
-
-# Download site
-uv run --script site/build.py --offline
 ```
 
 Windows apps build on Windows or in CI; see [tools/windows/README.md](tools/windows/README.md).

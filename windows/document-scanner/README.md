@@ -6,7 +6,7 @@ Native WinUI 3, Windows 11 25H2+, x64 or ARM64.
 
 ## Download
 
-[Download for Windows](https://beint-no.github.io/reai-apps/#document-scanner): x64 for Intel/AMD PCs, ARM64 for ARM-based PCs. Check **Settings → System → About → System type** if unsure.
+[Download for Windows](https://apps.reai.no/en/desktop/document-scanner/): x64 for Intel/AMD PCs, ARM64 for ARM-based PCs. Check **Settings → System → About → System type** if unsure.
 
 1. Download the ZIP for your processor from the app’s GitHub release.
 2. Right-click it → **Extract All**. Keep the entire extracted folder together.

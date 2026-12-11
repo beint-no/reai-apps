@@ -6,7 +6,7 @@ Menu bar app for Apple Silicon Macs with macOS 15 or later. It works like [POS P
 
 ## Install and connect
 
-1. Download the signed, Apple-notarized DMG from [ReAI Apps](https://beint-no.github.io/reai-apps/#pos-print-bridge), open it and drag **ReAI POS Print Bridge** into **Applications**.
+1. Download the signed, Apple-notarized DMG from [ReAI Apps](https://apps.reai.no/en/desktop/pos-print-bridge/), open it and drag **ReAI POS Print Bridge** into **Applications**.
 2. Open the app. The printer icon appears in the menu bar and the settings window opens.
 3. Click **Connect to ReAI**, compare the code in your browser, choose one company and approve. Your user needs kassasystem read and company read permission.
 4. Under **Cash points**, tick the cash points this Mac prints for, or **All cash points**. **Find cash points** lists cash points with receipts in the last 30 days; you can also add a cash point ID shown on a ReAI receipt.

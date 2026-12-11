@@ -4,7 +4,7 @@ Track your own work in ReAI, with or without a project. Native WinUI 3, Windows 
 
 ## Download
 
-[Download for Windows](https://beint-no.github.io/reai-apps/#time-tracker): x64 for Intel/AMD PCs, ARM64 for ARM-based PCs. Check **Settings → System → About → System type** if unsure.
+[Download for Windows](https://apps.reai.no/en/desktop/time-tracker/): x64 for Intel/AMD PCs, ARM64 for ARM-based PCs. Check **Settings → System → About → System type** if unsure.
 
 1. Download the ZIP for your processor from the app’s GitHub release.
 2. Right-click it → **Extract All**. Keep the entire extracted folder together.

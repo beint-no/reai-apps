@@ -15,7 +15,7 @@ Device authorization accepts self-declared app names. Approval chooses one compa
 
 Windows apps live in windows/; read windows/AGENTS.md and the app module instructions. Shared build tools live in tools/windows.
 
-Web apps and the `apps.reai.no` catalog live in `web/`; read `web/AGENTS.md` for its architecture and commands. Keep `site/` intact for GitHub Pages native update feeds (`updates/*.xml` and `updates/*.json`).
+Web apps, the `apps.reai.no` catalog, and native update feeds (`updates/*.xml` and `updates/*.json`) live in `web/` and are built by `tools/web/build.py`; read `web/AGENTS.md` for architecture and commands.
 
 apps.json is authoritative for app identity and downloadable filename.
 For Apple, build affected apps with tools/apple/build.py <app>. Set SWIFT_BIN when the pinned Swift is not the default. For Windows, use tools/windows/build.ps1 -App <app> on Windows and verify both architectures in CI.
@@ -24,7 +24,6 @@ The apple-release environment holds signing and notary secrets; PR jobs must nev
 App builds run on pull requests, release tags and manual releases only, not on pushes to main: the pull request already built the change, and macOS and Windows runners are the slowest and most expensive.
 Sign with hardened runtime, notarize the outer DMG, staple and assess before publishing. See tools/apple/README.md.
 
-site/ is a static GitHub Pages site built using the Python standard library. Scripts in site/ and tools/ declare PEP 723 metadata requiring Python 3.15 and run via uv; CI installs 3.15 with actions/setup-python. No runtime framework, tracking, external fonts, or browser JS.
-Build with site/build.py; --offline shows the unpublished state. Preview in a browser after visual changes.
+Scripts in tools/ declare PEP 723 metadata requiring Python 3.15 and run via uv; CI installs 3.15 with actions/setup-python.
 Downloads come only from published, non-prerelease app releases. Do not link to CI artifacts. Apple downloads must be signed and notarized. The owner chose free unsigned Windows ZIP releases; label them clearly and explain SmartScreen/Smart App Control restrictions. Do not add paid signing or Store requirements.
 Keep app versions independent. Add new platform folders when they contain a real app.

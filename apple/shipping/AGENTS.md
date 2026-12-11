@@ -18,7 +18,7 @@ Persist a tenant/shipment label receipt before invoking lp. Keep decoding older 
 
 Ready to ship sends an inclusive `from` date 14 calendar days ago by default. Include older orders removes that restriction; History always covers all dates. Keep the date cutoff stable while paging.
 
-Sparkle is pinned in Package.swift/Package.resolved. `ShippingUpdater` defers automatic checks on weekends and while shipping, printing, loading locations or pickups, or authorizing; manual Check for Updates works any day when idle, and shipping controls are disabled for the update session. Keep automatic-update defaults in Info.plist so Sparkle preserves user choices. The signed appcast is published as shipping.xml on each shipping release, then copied byte-for-byte to Pages updates/shipping.xml. The release environment owns SHIPPING_SPARKLE_PRIVATE_KEY; never put it in Git.
+Sparkle is pinned in Package.swift/Package.resolved. `ShippingUpdater` defers automatic checks on weekends and while shipping, printing, loading locations or pickups, or authorizing; manual Check for Updates works any day when idle, and shipping controls are disabled for the update session. Keep automatic-update defaults in Info.plist so Sparkle preserves user choices. The signed appcast is published as shipping.xml on each shipping release, then published byte-for-byte at https://apps.reai.no/updates/shipping.xml by tools/web/build.py. The release environment owns SHIPPING_SPARKLE_PRIVATE_KEY; never put it in Git.
 
 Locations is a separate read-only warehouse section in the same company connection. List active
 warehouses, zones and locations through the public API. Render each stable scanCode as a vector QR

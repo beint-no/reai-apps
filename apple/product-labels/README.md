@@ -4,7 +4,7 @@ Native Mac app for price tags, product labels and retail or Code 128 barcode lab
 
 ## Install
 
-1. [Download ReAI Product Labels](https://beint-no.github.io/reai-apps/#product-labels), open the signed and Apple-notarized DMG, and drag the app into Applications. Requires an Apple Silicon Mac (M1 or newer), macOS 15+.
+1. [Download ReAI Product Labels](https://apps.reai.no/en/desktop/product-labels/), open the signed and Apple-notarized DMG, and drag the app into Applications. Requires an Apple Silicon Mac (M1 or newer), macOS 15+.
 2. Install the label printer in System Settings → Printers & Scanners using a PDF-capable driver. Load the stock you will use.
 3. Open the app. For your product catalog, click **Connect to ReAI**, approve the code in your browser and choose the company. Your ReAI user needs permission to read products. Manual labels work without connecting.
 4. Choose **Price label**, **Product label**, **Barcode label** or **Barcode only**. The default stock is **50 × 30 mm**; choose another preset or a custom size (25–110 mm wide, 20–150 mm high). Your chosen dimensions persist across restarts and design changes.

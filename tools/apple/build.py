@@ -86,7 +86,7 @@ def build(app_id, version=None):
     if info.get('CFBundleName') != app['name'] or info.get('CFBundleDisplayName') != app['name']:
         raise ValueError('Bundle display name does not match apps.json')
     if app.get('sparkle', False):
-        expected_feed = f'https://beint-no.github.io/reai-apps/updates/{app_id}.xml'
+        expected_feed = f'https://apps.reai.no/updates/{app_id}.xml'
         if info.get('SUFeedURL') != expected_feed:
             raise ValueError(f'SUFeedURL must be {expected_feed}')
         if not str(info.get('SUPublicEDKey', '')).strip():

@@ -29,7 +29,7 @@
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>SUFeedURL</key>
-	<string>https://beint-no.github.io/reai-apps/updates/product-labels.xml</string>
+	<string>https://apps.reai.no/updates/product-labels.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>MK47oKf9b/6S0WNpp+WnZMFNt9lI6vNYYoGim3KOajc=</string>
 	<key>SURequireSignedFeed</key>
