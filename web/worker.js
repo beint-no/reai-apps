@@ -36,7 +36,6 @@ import { handle as app_infosoft } from './worker/apps/infosoft/index.js';
 import { handle as app_klarna } from './worker/apps/klarna/index.js';
 import { handle as app_kustom } from './worker/apps/kustom/index.js';
 import { handle as app_kvalitetskontroll } from './worker/apps/kvalitetskontroll/index.js';
-import { handleLab as app_lab } from './worker/apps/lab/index.js';
 import { handle as app_letsreg } from './worker/apps/letsreg/index.js';
 import { handle as app_lime } from './worker/apps/lime/index.js';
 import { handle as app_magento } from './worker/apps/magento/index.js';
@@ -155,7 +154,6 @@ const ROUTES = {
   'klarna': app_klarna,
   'kustom': app_kustom,
   'kvalitetskontroll': app_kvalitetskontroll,
-  'lab': (request) => app_lab(request),
   'letsreg': app_letsreg,
   'lime': app_lime,
   'magento': app_magento,

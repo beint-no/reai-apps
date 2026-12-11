@@ -206,6 +206,7 @@ const APP_LINKS = [
   ['/app/mynt/', 'Mynt'],
   ['/app/psykbase/', 'PsykBase'],
   ['/app/pindena/', 'Pindena'],
+  ['/app/edi-orders/', 'EDI Orders'],
 ];
 
 /**
