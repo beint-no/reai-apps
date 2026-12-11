@@ -6,7 +6,7 @@ A macOS menu-bar app for starting and stopping your ReAI timesheet timer.
 
 Requires **Apple Silicon (M1 or newer)** and **macOS 15 or newer**. Intel Macs are not supported.
 
-1. [Download Time Tracker](https://beint-no.github.io/reai-apps/#time-tracker).
+1. [Download Time Tracker](https://apps.reai.no/en/desktop/time-tracker/).
 2. Open **ReAI-Time-Tracker-Apple-Silicon.dmg** and drag **ReAI Time Tracker.app** into Applications.
 3. Open the app. Published downloads are Developer ID signed and Apple-notarized. No build tools or security-setting changes are needed.
 4. Click **Connect to ReAI**, sign in in your browser, compare the approval code, choose a company, and approve.

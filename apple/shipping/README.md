@@ -4,7 +4,7 @@ Ship orders and print labels from a native Mac app. Connect to ReAI, choose an o
 
 ## Install and connect
 
-1. Download the signed, Apple-notarized DMG from [ReAI Apps](https://beint-no.github.io/reai-apps/#shipping), open it and drag **ReAI Shipping** into **Applications**. Apple Silicon, macOS 15 or later.
+1. Download the signed, Apple-notarized DMG from [ReAI Apps](https://apps.reai.no/en/desktop/shipping/), open it and drag **ReAI Shipping** into **Applications**. Apple Silicon, macOS 15 or later.
 2. Add your Zebra under **System Settings → Printers & Scanners**, with a driver that prints PDFs through macOS. Raw-only queues are unsupported. The app chooses a single Zebra automatically; choose a queue if several are installed.
 3. Open the app, **Connect to ReAI**, and approve one company in your browser. Your user needs invoice read/write permission and shipping enabled.
 4. Select an order. Existing checkout parcels use their agreed snapshot. Other orders get recipient, item, weight and parcel defaults; check the actual package, choose a service/pickup and review the price. The last service choice is remembered.

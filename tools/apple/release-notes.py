@@ -23,7 +23,7 @@ print(f'''Requires Apple Silicon (M1 or newer) and macOS 15 or newer.
 Signed with our Apple Developer ID and notarized by Apple. No build tools or security-setting changes are needed.
 The normal first-open confirmation from macOS may appear.
 
-[App instructions](https://github.com/beint-no/reai-apps/tree/main/{app['path']}) · [All ReAI apps](https://beint-no.github.io/reai-apps/)
+[App instructions](https://github.com/beint-no/reai-apps/tree/main/{app['path']}) · [All ReAI apps](https://apps.reai.no/en/desktop/)
 
 {updating} A SHA-256 checksum is included in `SHA256SUMS`.
 ''')

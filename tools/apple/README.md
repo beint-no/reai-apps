@@ -77,4 +77,4 @@ Apps with `"sparkle": true` in `apps.json` embed the Sparkle version pinned in t
 
 Each such app has its own Sparkle signing key. The `apple-release` secret named by `sparkle_key_secret` in `apps.json` signs the notarized DMG and appcast, the public key is in the app's Info.plist, and the private key is also retained in the operator's login Keychain under the app's bundle ID as Sparkle account. To rotate, follow Sparkle's key-rotation guidance and preserve the Apple signing identity. Never print or commit a private key.
 
-After notarization, the pinned Sparkle distribution (SHA-256 verified) generates a signed `<app>.xml` release asset pointing at that release's DMG. Pages copies the newest published release's feed to `updates/<app>.xml` without modification. Each app's README describes its update schedule.
+After notarization, the pinned Sparkle distribution (SHA-256 verified) generates a signed `<app>.xml` release asset pointing at that release's DMG. `tools/web/build.py` copies the newest published release's feed to `https://apps.reai.no/updates/<app>.xml` without modification. Each app's README describes its update schedule.

@@ -89,8 +89,6 @@ Set `SWIFT_BIN` when the Swift in `.swift-version` is not the default. For Windo
 
 Check the native UI, connection/company choice, revocation, and the app's main flow with suitable test data. Test recovery where the app writes data. Windows CI expects a native window with a **Connect to ReAI** control; retain that entry point. CI builds and checks native startup on both x64 and ARM64 runners.
 
-Run `site/build.py --offline` and preview `dist/site` when changing the site. Offline mode intentionally shows unpublished placeholders. Run without `--offline` to use actual releases.
-
 Commit and push from a worktree/feature branch, review the PR and merge after the affected builds pass. Then run the platform's release action on `main`, choosing the app. Versions come from independent app tags; the first release is 0.1.0. Pushing ordinary code does not publish an app.
 
 Mac releases reuse the repository's Apple signing/notarization environment. Windows releases are free unsigned ZIPs. No new per-app credential setup is needed for ordinary apps; review Apple signing requirements if adding restricted capabilities or embedded code.

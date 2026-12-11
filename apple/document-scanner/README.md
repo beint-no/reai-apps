@@ -6,7 +6,7 @@ Scan documents, capture receipts and upload files from your Mac to ReAI. Replace
 
 Requires **Apple Silicon (M1 or newer)** and **macOS 15+**.
 
-1. [Download Document Scanner](https://beint-no.github.io/reai-apps/#document-scanner).
+1. [Download Document Scanner](https://apps.reai.no/en/desktop/document-scanner/).
 2. Open **ReAI-Document-Scanner-Apple-Silicon.dmg** and drag **ReAI Document Scanner.app** into Applications.
 3. Open the app and click **Connect to ReAI**. Sign in in your browser, compare the code, choose a company, and approve.
 4. Choose a destination and add a file, scan a document or capture a receipt.

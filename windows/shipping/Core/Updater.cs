@@ -15,7 +15,7 @@ public sealed record UpdateFeed(string Version, Dictionary<string, UpdateAsset> 
 /// </summary>
 public sealed class Updater(string staging, Version current, string executable, HttpMessageHandler? handler = null)
 {
-    public static readonly Uri Feed = new("https://beint-no.github.io/reai-apps/updates/shipping-windows.json");
+    public static readonly Uri Feed = new("https://apps.reai.no/updates/shipping-windows.json");
     private const string Downloads = "/beint-no/reai-apps/releases/download/shipping-windows/";
     private const string Install = "--install-update";
     private readonly HttpClient http = new(handler ?? new HttpClientHandler()) { Timeout = TimeSpan.FromMinutes(10) };

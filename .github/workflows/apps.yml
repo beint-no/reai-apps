@@ -118,4 +118,4 @@ jobs:
           EXTRA_ASSETS=()
           if [ -f "dist/$APP_ID/$APP_ID.xml" ]; then EXTRA_ASSETS+=("dist/$APP_ID/$APP_ID.xml"); fi
           gh release create "$RELEASE_TAG" "dist/$APP_ID/$APP_ASSET" "dist/$APP_ID/SHA256SUMS" "${EXTRA_ASSETS[@]}" --verify-tag --latest=false --title "$APP_NAME $APP_VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
-          gh workflow run pages.yml --ref main
+          gh workflow run web.yml --ref main

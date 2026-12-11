@@ -61,7 +61,7 @@ notes = f'''Windows 11 25H2 or newer. Choose **x64** for Intel/AMD PCs or **ARM6
 
 Built from the main-branch source by GitHub Actions. The .NET runtime is bundled. Native startup and both archives are checked on Windows x64 and ARM64.
 
-[App instructions](https://github.com/beint-no/reai-apps/tree/main/{app['path']}) · [All apps](https://beint-no.github.io/reai-apps/)
+[App instructions](https://github.com/beint-no/reai-apps/tree/main/{app['path']}) · [All apps](https://apps.reai.no/en/desktop/)
 '''
 (args.directory / 'release-notes.md').write_text(notes)
 print(f'Verified both archives for {args.app} {args.version}; wrote checksums and release notes')

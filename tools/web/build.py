@@ -37,10 +37,11 @@ def fetch_releases() -> list[dict]:
     return releases
 
 
-def sync_releases(offline: bool) -> None:
+def sync_releases(offline: bool) -> list[tuple[str, bytes]]:
     apps = json.loads((ROOT / 'apps.json').read_text())
     releases = [] if offline else fetch_releases()
     data: dict[str, dict[str, str]] = {}
+    feeds: list[tuple[str, bytes]] = []
 
     for app_id, app in apps.items():
         if app.get('platform') == 'web':
@@ -60,6 +61,34 @@ def sync_releases(offline: bool) -> None:
 
         if candidates:
             version, release, asset = max(candidates, key=lambda entry: entry[0])
+            if app.get('sparkle', False):
+                feed = next((a for a in release['assets'] if a['name'] == f'{app_id}.xml'), None)
+                if feed:
+                    req = urllib.request.Request(feed['browser_download_url'], headers={'User-Agent': 'reai-apps-web'})
+                    with urllib.request.urlopen(req, timeout=30) as resp:
+                        feed_bytes = resp.read(1024 * 1024 + 1)
+                    if len(feed_bytes) > 1024 * 1024:
+                        raise ValueError(f'{app_id} update feed is too large')
+                    feeds.append((f'{app_id}.xml', feed_bytes))
+            if app.get('updates', False):
+                sums = next(a for a in release['assets'] if a['name'] == 'SHA256SUMS')
+                req = urllib.request.Request(sums['browser_download_url'], headers={'User-Agent': 'reai-apps-web'})
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    checksums = {
+                        name: digest
+                        for digest, name in (line.split() for line in resp.read(65536).decode().splitlines())
+                    }
+                arm = next(a for a in release['assets'] if a['name'] == app['arm64_asset'])
+                feed_json = json.dumps(
+                    {
+                        'version': '.'.join(map(str, version)),
+                        'assets': {
+                            architecture: {'url': item['browser_download_url'], 'sha256': checksums[item['name']]}
+                            for architecture, item in [('x64', asset), ('arm64', arm)]
+                        },
+                    }
+                ).encode()
+                feeds.append((f'{app_id}.json', feed_json))
             entry = {
                 'version': '.'.join(map(str, version)),
                 'url': asset['browser_download_url'],
@@ -80,6 +109,7 @@ def sync_releases(offline: bool) -> None:
     target = WEB / 'data' / 'releases.json'
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(data, indent=2) + '\n')
+    return feeds
 
 
 def check_no_legacy_images() -> None:
@@ -103,6 +133,17 @@ def copy_app_assets() -> None:
     shutil.copytree(src, dst)
 
 
+def write_update_feeds(feeds: list[tuple[str, bytes]]) -> None:
+    dst = WEB / 'public' / 'updates'
+    if dst.exists():
+        shutil.rmtree(dst)
+    if not feeds:
+        return
+    dst.mkdir(parents=True, exist_ok=True)
+    for name, payload in feeds:
+        (dst / name).write_bytes(payload)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description='Build apps.reai.no static site and Worker assets.')
     parser.add_argument('--offline', action='store_true', help='Skip fetching GitHub releases.')
@@ -110,9 +151,10 @@ def main() -> None:
     args = parser.parse_args()
 
     check_no_legacy_images()
-    sync_releases(offline=args.offline)
+    feeds = sync_releases(offline=args.offline)
     subprocess.run(['lyn', 'build', str(WEB)], check=True)
     copy_app_assets()
+    write_update_feeds(feeds)
     if args.skip_typecheck:
         subprocess.run(['npm', 'run', 'lint'], cwd=WEB, check=True)
         subprocess.run(['npm', 'run', 'lint:api'], cwd=WEB, check=True)
