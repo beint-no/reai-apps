@@ -259,13 +259,6 @@
     "path": "web/worker/apps/fazile/",
     "route": "/app/fazile/"
   },
-  "ui-lab": {
-    "name": "ReAI UI Component Lab",
-    "platform": "web",
-    "industry": "operations",
-    "path": "web/worker/apps/lab/",
-    "route": "/app/lab/"
-  },
   "smartdok-web": {
     "name": "ReAI SmartDok",
     "platform": "web",
