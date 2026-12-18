@@ -10,12 +10,12 @@
     "test": "node --test test/*.test.mjs"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261203.1",
+    "@cloudflare/workers-types": "5.20261214.1",
     "acorn": "8.19.2",
     "acorn-walk": "8.3.5",
     "cf": "1.1.0",
     "typescript": "^7.0.2",
-    "wrangler": "4.171.0"
+    "wrangler": "4.173.1"
   },
   "engines": {
     "node": ">=26"
