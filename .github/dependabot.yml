@@ -1,0 +1,62 @@
+version: 2
+updates:
+- package-ecosystem: nuget
+  directories:
+  - /windows
+  - /windows/document-scanner
+  - /windows/pos-print-bridge
+  - /windows/shipping
+  - /windows/terminal-check
+  - /windows/time-tracker
+  schedule:
+    interval: monthly
+    time: '04:00'
+    timezone: Europe/Oslo
+  groups:
+    windows-dependencies:
+      patterns:
+      - '*'
+  open-pull-requests-limit: 5
+- package-ecosystem: github-actions
+  directory: /
+  schedule:
+    interval: monthly
+    time: '04:00'
+    timezone: Europe/Oslo
+  groups:
+    github-actions:
+      patterns:
+      - '*'
+  open-pull-requests-limit: 5
+- package-ecosystem: dotnet-sdk
+  directory: /windows
+  schedule:
+    interval: monthly
+    time: '04:00'
+    timezone: Europe/Oslo
+  open-pull-requests-limit: 5
+- package-ecosystem: swift
+  directories:
+  - /apple/product-labels
+  - /apple/shipping
+  - /apple/updates
+  schedule:
+    interval: monthly
+    time: '04:00'
+    timezone: Europe/Oslo
+  groups:
+    apple-libraries:
+      patterns:
+      - '*'
+  open-pull-requests-limit: 5
+- package-ecosystem: npm
+  directory: /web
+  schedule:
+    interval: cron
+    cronjob: '0 4 1 1,7 *'
+    timezone: Europe/Oslo
+  groups:
+    web-dependencies:
+      patterns:
+      - '*'
+  open-pull-requests-limit: 5
