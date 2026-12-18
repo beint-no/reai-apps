@@ -1,0 +1,123 @@
+name: Release app
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App to release
+        required: true
+        type: choice
+        options: [product-labels, shipping, pos-print-bridge, time-tracker, document-scanner, terminal-check]
+  pull_request:
+    paths: ['apple/**', 'tools/apple/**', 'apps.json', '.swift-version', '.github/actions/**', '.github/workflows/apps.yml']
+  # Not on push to main: the pull request already built the change. Release tags
+  # always build and release; GitHub does not evaluate path filters for tag pushes.
+  push:
+    tags: ['*/v*']
+permissions:
+  contents: read
+concurrency:
+  group: apple-${{ github.event_name == 'workflow_dispatch' && inputs.app || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.apps.outputs.matrix }}
+      has_apps: ${{ steps.apps.outputs.has_apps }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+          check-latest: true
+      - id: apps
+        run: python3 tools/apple/matrix.py
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.has_apps == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/swift
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+          check-latest: true
+      - name: Build Apple Silicon app
+        env:
+          APP_ID: ${{ matrix.id }}
+          APP_VERSION: ${{ matrix.version }}
+        run: python3 tools/apple/build.py "$APP_ID" --version "$APP_VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.id }}-unsigned
+          path: dist/${{ matrix.id }}/unsigned.zip
+          if-no-files-found: error
+          retention-days: 7
+  release:
+    needs: [prepare, build]
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    strategy:
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    environment: apple-release
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.id }}-unsigned
+          path: dist/${{ matrix.id }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+          check-latest: true
+      - name: Sign and notarize
+        env:
+          APP_ID: ${{ matrix.id }}
+          APP_VERSION: ${{ matrix.version }}
+          APPLE_SIGNING_CERTIFICATE: ${{ secrets.APPLE_SIGNING_CERTIFICATE }}
+          APPLE_SIGNING_PASSWORD: ${{ secrets.APPLE_SIGNING_PASSWORD }}
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          PRODUCT_LABELS_SPARKLE_PRIVATE_KEY: ${{ matrix.id == 'product-labels' && secrets.PRODUCT_LABELS_SPARKLE_PRIVATE_KEY || '' }}
+          TERMINAL_CHECK_SPARKLE_PRIVATE_KEY: ${{ matrix.id == 'terminal-check' && secrets.TERMINAL_CHECK_SPARKLE_PRIVATE_KEY || '' }}
+          POS_PRINT_BRIDGE_SPARKLE_PRIVATE_KEY: ${{ matrix.id == 'pos-print-bridge' && secrets.POS_PRINT_BRIDGE_SPARKLE_PRIVATE_KEY || '' }}
+          SHIPPING_SPARKLE_PRIVATE_KEY: ${{ matrix.id == 'shipping' && secrets.SHIPPING_SPARKLE_PRIVATE_KEY || '' }}
+        run: python3 tools/apple/release.py "$APP_ID" --version "$APP_VERSION"
+      - name: Preserve notarization diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.id }}-notarization
+          path: dist/${{ matrix.id }}/notarization*
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Publish verified download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_ID: ${{ matrix.id }}
+          APP_NAME: ${{ matrix.name }}
+          APP_VERSION: ${{ matrix.version }}
+          APP_ASSET: ${{ matrix.asset }}
+        run: |
+          python3 tools/apple/release-notes.py "$APP_ID" > "$RUNNER_TEMP/release-notes.md"
+          RELEASE_TAG="$APP_ID/v$APP_VERSION"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            git tag "$RELEASE_TAG" "$GITHUB_SHA"
+            git push origin "$RELEASE_TAG"
+          fi
+          EXTRA_ASSETS=()
+          if [ -f "dist/$APP_ID/$APP_ID.xml" ]; then EXTRA_ASSETS+=("dist/$APP_ID/$APP_ID.xml"); fi
+          gh release create "$RELEASE_TAG" "dist/$APP_ID/$APP_ASSET" "dist/$APP_ID/SHA256SUMS" "${EXTRA_ASSETS[@]}" --verify-tag --latest=false --title "$APP_NAME $APP_VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
+          gh workflow run web.yml --ref main

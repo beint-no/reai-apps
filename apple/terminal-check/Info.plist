@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>ReAI Terminal Check</string>
+	<key>CFBundleExecutable</key>
+	<string>ReAITerminalCheck</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>no.reai.terminalcheck</string>
+	<key>CFBundleName</key>
+	<string>ReAI Terminal Check</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.0.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>15.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Terminal Check listens for a test terminal or reads a selected receipt printer’s drawer sensor on your local network.</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright © 2026 ReAI contributors. MIT License.</string>
+	<key>SUFeedURL</key>
+	<string>https://apps.reai.no/updates/terminal-check.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>RDSOihERW2U4crhAa7yf/w4QT6vxF4AyAEY1mBj5lr8=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUAllowsAutomaticUpdates</key>
+	<true/>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+</dict>
+</plist>

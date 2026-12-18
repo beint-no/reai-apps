@@ -1,0 +1,26 @@
+{{ define "main" }}
+  <section class="page-head wrap">
+    {{ with .Params.eyebrow }}<div class="eyebrow">{{ . }}</div>{{ end }}
+    <h1>{{ .Title }}</h1>
+    <p class="lead">{{ .Summary }}</p>
+  </section>
+  {{ with .Content }}<section class="prose wrap">{{ . }}</section>{{ end }}
+  {{ $pages := .Pages }}
+  {{ if $pages }}
+    {{ if eq .Section "web-apps" }}{{ partial "industry-tools" . }}{{ end }}
+    <section class="section wrap">
+      {{ if eq .Section "web-apps" }}<div class="section-head"><h2>{{ T "home_web_heading" }}</h2></div>{{ partial "catalog-filter" . }}{{ end }}
+      <div class="card-grid">
+        {{ range $pages }}{{ if not .Params.tool }}{{ partial "app-card" (dict "page" . "level" "h2") }}{{ end }}{{ end }}
+      </div>
+    </section>
+  {{ end }}
+  {{ with .Params.industry }}
+    {{ $ind := . }}
+    <section class="section wrap">
+      <div class="card-grid">
+        {{ range where site.RegularPages "Params.industry" $ind }}{{ partial "app-card" (dict "page" . "level" "h2") }}{{ end }}
+      </div>
+    </section>
+  {{ end }}
+{{ end }}

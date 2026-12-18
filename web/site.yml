@@ -1,0 +1,164 @@
+baseURL: https://apps.reai.no/
+title: ReAI Apps
+endpoints:
+  - /app/control-forms/
+  - /app/hybel/
+  - /app/aksjonaer/
+  - /app/hubspot/
+  - /app/pipedrive/
+  - /app/stripe/
+  - /app/vipps/
+  - /app/klarna/
+  - /app/zettle/
+  - /app/dintero/
+  - /app/sumup/
+  - /app/nets/
+  - /app/paypal/
+  - /app/mystore/
+  - /app/24nettbutikk/
+  - /app/magento/
+  - /app/prestashop/
+  - /app/shopware/
+  - /app/wix/
+  - /app/front-systems/
+  - /app/toggl/
+  - /app/clockify/
+  - /app/harvest/
+  - /app/tidsbanken/
+  - /app/pleo/
+  - /app/revolut/
+  - /app/fazile/
+  - /app/recman/
+  - /app/smartdok/
+  - /app/holte/
+  - /app/handyman/
+  - /app/favrit/
+  - /app/extendago/
+  - /app/superoffice/
+  - /app/lime/
+  - /app/planday/
+  - /app/tamigo/
+  - /app/huma/
+  - /app/busy/
+  - /app/ticketco/
+  - /app/ongoing-wms/
+  - /app/abax/
+  - /app/easypractice/
+  - /app/two/
+  - /app/husleie/
+  - /app/quinyx/
+  - /app/severa/
+  - /app/squarespace/
+  - /app/paddle/
+  - /app/salesforce/
+  - /app/duell/
+  - /app/baemingo/
+  - /app/amendo/
+  - /app/caspeco/
+  - /app/flow-retail/
+  - /app/sitoo/
+  - /app/walley/
+  - /app/svea/
+  - /app/qliro/
+  - /app/spense/
+  - /app/rackbeat/
+  - /app/sharefox/
+  - /app/nshift/
+  - /app/proteria/
+  - /app/autogear/
+  - /app/kvalitetskontroll/
+  - /app/speedycraft/
+  - /app/proresult/
+  - /app/svenn/
+  - /app/fonn/
+  - /app/ordrestyring/
+  - /app/timely/
+  - /app/workfeed/
+  - /app/4human/
+  - /app/mynt/
+  - /app/psykbase/
+  - /app/pindena/
+  - /app/bikedesk/
+  - /app/billetto/
+  - /app/driversnote/
+  - /app/eduadmin/
+  - /app/letsreg/
+  - /app/mapon/
+  - /app/mirakl/
+  - /app/mollie/
+  - /app/muntra/
+  - /app/qondor/
+  - /app/rafisklaget/
+  - /app/teamtailor/
+  - /app/timelog/
+  - /app/upsales/
+  - /app/viatracks/
+  - /app/webcrm/
+  - /app/contracting/
+  - /app/hiiretail/
+  - /app/infosoft/
+  - /app/kustom/
+  - /app/nexudus/
+  - /app/odoo/
+  - /app/officernd/
+  - /app/opera-cloud/
+  - /app/prodsys/
+  - /app/restolution/
+  - /app/sendregning/
+  - /app/servicebridge/
+  - /app/telaris/
+  - /app/younium/
+languages:
+  - code: nb
+    locale: nb-NO
+    label: Norsk
+    menus:
+      main:
+        - name: Nettapper
+          pageRef: /web-apps/
+          weight: 1
+        - name: Mac og Windows
+          pageRef: /desktop/
+          weight: 2
+        - name: Bransjer
+          pageRef: /industries/
+          weight: 3
+        - name: Dokumentasjon
+          pageRef: /docs/
+          weight: 4
+  - code: en
+    locale: en-US
+    label: English
+    menus:
+      main:
+        - name: Web apps
+          pageRef: /web-apps/
+          weight: 1
+        - name: Mac & Windows
+          pageRef: /desktop/
+          weight: 2
+        - name: Industries
+          pageRef: /industries/
+          weight: 3
+        - name: Docs
+          pageRef: /docs/
+          weight: 4
+pageParams:
+  tool: bool
+  eyebrow: string
+  industry: string
+  appId: string
+  windowsAppId: string
+  webAppUrl: string
+  sourcePath: string
+  windowsSourcePath: string
+  highlights: list
+params:
+  githubUrl: https://github.com/beint-no/reai-apps
+  apiDocsUrl: https://app.reai.no/agentsapi/public/ui
+  reaiUrl: https://reai.no
+  signupUrl: https://app.reai.no/auth/signup
+  contactUrl: https://reai.no/contact/
+  switchUrl: https://reai.no/bytt-regnskapssystem/
+  suggestUrl: https://github.com/beint-no/reai-apps/issues/new?template=app-idea.yml
+  issuesUrl: https://github.com/beint-no/reai-apps/issues

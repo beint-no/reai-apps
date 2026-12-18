@@ -1,0 +1,50 @@
+skip_to_content: Hopp til innhold
+try_reai_free: Prøv ReAI gratis
+open_web_app: Åpne integrasjon
+download_mac: Last ned for Mac
+download_win_x64: Windows x64
+release_notes: "Versjon %s · Endringslogg"
+unsigned_windows_note: Usignert Windows ZIP. Bekreft i SmartScreen før kjøring.
+source_and_setup: Kildekode
+windows_source: Windows-kildekode
+all_apps: Alle integrasjoner
+web_badge: Nettapp
+desktop_badge: Mac / Windows
+learn_more: Guide og oppsett
+home_cta_secondary: Se alle integrasjoner
+home_web_heading: Nettintegrasjoner
+home_web_intro: Søk etter systemet ditt eller filtrer på bransje. Integrasjonene kjører i nettleseren og er gratis med ReAI.
+filter_placeholder: Søk etter system
+filter_all: Alle
+filter_payments: Betaling og kasse
+filter_ecommerce: Netthandel og logistikk
+filter_operations: Håndverk, salong og HR
+filter_realestate: Eiendom og utleie
+home_desktop_heading: Mac- og Windows-apper
+home_desktop_intro: Apper for fraktetiketter, prislapper, timeregistrering og dokumentskanning.
+home_industries_heading: Bransjer
+builtin_heading: Allerede innebygd i ReAI
+builtin_body: Bank, Altinn (MVA, A-melding og årsoppgjør), EHF og Peppol, eFaktura, Kravia inkasso, Shopify, WooCommerce, Adyen, Bring, PostNord og DHL er innebygd i ReAI uten ekstra kostnad.
+cta_heading: Bytt til regnskap uten integrasjonsgebyrer
+cta_body: Alle integrasjoner og apper her er helt gratis å bruke med ReAI. Kom i gang på to minutter.
+contribute_heading: Savner du en integrasjon?
+contribute_body: Foreslå et system eller bidra direkte i åpen kildekode på GitHub.
+suggest_app: Foreslå integrasjon
+footer_license: Gratis med ReAI · MIT åpen kildekode
+footer_docs: Dokumentasjon
+footer_source: GitHub
+footer_api: Offentlig API
+footer_issues: Feilmeldinger
+not_found_heading: Siden ble ikke funnet
+not_found_body: Siden du ba om finnes ikke på apps.reai.no.
+back_home: Tilbake til ReAI Apps
+popular_heading: Mest brukte systemer per bransje
+popular_intro: Et utvalg av systemene norske bedrifter bruker mest. Hele katalogen finner du under.
+switch_heading: Bytte regnskapssystem?
+switch_body: Kontakt oss, så flytter vi dataene for deg.
+switch_cta: Kontakt oss
+switch_more: Slik går byttet
+
+industry_tools: Bransjeverktøy
+industry_intro: Utfør en fagoppgave direkte i nettleseren uten å koble til et annet system.
+open_tool: Prøv verktøyet

@@ -1,0 +1,853 @@
+{
+  "time-tracker": {
+    "name": "ReAI Time Tracker",
+    "path": "apple/time-tracker",
+    "executable": "ReAITimeTracker",
+    "bundle_id": "no.reai.timetracker",
+    "icon": "scripts/make-icon.swift",
+    "asset": "ReAI-Time-Tracker-Apple-Silicon.dmg"
+  },
+  "document-scanner": {
+    "name": "ReAI Document Scanner",
+    "path": "apple/document-scanner",
+    "executable": "ReAIDocumentScanner",
+    "bundle_id": "no.reai.documentscanner",
+    "icon": "make-icon.swift",
+    "asset": "ReAI-Document-Scanner-Apple-Silicon.dmg"
+  },
+  "document-scanner-windows": {
+    "name": "ReAI Document Scanner for Windows",
+    "platform": "windows",
+    "path": "windows/document-scanner",
+    "executable": "ReAI.DocumentScanner.exe",
+    "asset": "ReAI-Document-Scanner-Windows-x64.zip",
+    "updates": true
+  },
+  "time-tracker-windows": {
+    "platform": "windows",
+    "name": "ReAI Time Tracker for Windows",
+    "path": "windows/time-tracker",
+    "executable": "ReAI.TimeTracker.exe",
+    "asset": "ReAI-Time-Tracker-Windows-x64.zip"
+  },
+  "shipping": {
+    "name": "ReAI Shipping",
+    "path": "apple/shipping",
+    "executable": "ReAIShipping",
+    "bundle_id": "no.reai.shipping",
+    "icon": "make-icon.swift",
+    "asset": "ReAI-Shipping-Apple-Silicon.dmg",
+    "sparkle": true,
+    "sparkle_key_secret": "SHIPPING_SPARKLE_PRIVATE_KEY"
+  },
+  "shipping-windows": {
+    "name": "ReAI Shipping for Windows",
+    "platform": "windows",
+    "path": "windows/shipping",
+    "executable": "ReAI.Shipping.exe",
+    "asset": "ReAI-Shipping-Windows-x64.zip",
+    "updates": true
+  },
+  "product-labels": {
+    "name": "ReAI Product Labels",
+    "path": "apple/product-labels",
+    "executable": "ReAIProductLabels",
+    "bundle_id": "no.reai.productlabels",
+    "icon": "make-icon.swift",
+    "asset": "ReAI-Product-Labels-Apple-Silicon.dmg",
+    "sparkle": true,
+    "sparkle_key_secret": "PRODUCT_LABELS_SPARKLE_PRIVATE_KEY"
+  },
+  "terminal-check": {
+    "name": "ReAI Terminal Check",
+    "path": "apple/terminal-check",
+    "executable": "ReAITerminalCheck",
+    "bundle_id": "no.reai.terminalcheck",
+    "icon": "make-icon.swift",
+    "asset": "ReAI-Terminal-Check-Apple-Silicon.dmg",
+    "sparkle": true,
+    "sparkle_key_secret": "TERMINAL_CHECK_SPARKLE_PRIVATE_KEY"
+  },
+  "terminal-check-windows": {
+    "name": "ReAI Terminal Check for Windows",
+    "platform": "windows",
+    "path": "windows/terminal-check",
+    "executable": "ReAI.TerminalCheck.exe",
+    "asset": "ReAI-Terminal-Check-Windows-x64.zip",
+    "updates": true
+  },
+  "pos-print-bridge": {
+    "name": "ReAI POS Print Bridge",
+    "path": "apple/pos-print-bridge",
+    "executable": "ReAIPOSPrintBridge",
+    "bundle_id": "no.reai.posprintbridge",
+    "icon": "make-icon.swift",
+    "asset": "ReAI-POS-Print-Bridge-Apple-Silicon.dmg",
+    "sparkle": true,
+    "sparkle_key_secret": "POS_PRINT_BRIDGE_SPARKLE_PRIVATE_KEY"
+  },
+  "pos-print-bridge-windows": {
+    "name": "ReAI POS Print Bridge for Windows",
+    "platform": "windows",
+    "path": "windows/pos-print-bridge",
+    "executable": "ReAI.POSPrintBridge.exe",
+    "asset": "ReAI-POS-Print-Bridge-Windows-x64.zip",
+    "updates": true
+  },
+  "vipps-web": {
+    "name": "ReAI Vipps Reconcile",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/vipps/",
+    "route": "/app/vipps/"
+  },
+  "klarna-web": {
+    "name": "ReAI Klarna Reconcile",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/klarna/",
+    "route": "/app/klarna/"
+  },
+  "stripe-web": {
+    "name": "ReAI Stripe Import",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/stripe/",
+    "route": "/app/stripe/"
+  },
+  "zettle-web": {
+    "name": "ReAI PayPal POS (Zettle) Reconcile",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/zettle/",
+    "route": "/app/zettle/"
+  },
+  "sumup-web": {
+    "name": "ReAI SumUp Reconcile",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/sumup/",
+    "route": "/app/sumup/"
+  },
+  "dintero-web": {
+    "name": "ReAI Dintero Fees",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/dintero/",
+    "route": "/app/dintero/"
+  },
+  "nets-web": {
+    "name": "ReAI Nexi Checkout Reconcile",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/nets/",
+    "route": "/app/nets/"
+  },
+  "paypal-web": {
+    "name": "ReAI PayPal Reconcile",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/paypal/",
+    "route": "/app/paypal/"
+  },
+  "front-systems-web": {
+    "name": "ReAI Front Systems POS",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/front-systems/",
+    "route": "/app/front-systems/"
+  },
+  "mystore-web": {
+    "name": "ReAI Mystore.no Sync",
+    "platform": "web",
+    "industry": "ecommerce-logistics",
+    "path": "web/worker/apps/mystore/",
+    "route": "/app/mystore/"
+  },
+  "24nettbutikk-web": {
+    "name": "ReAI 24Nettbutikk Sync",
+    "platform": "web",
+    "industry": "ecommerce-logistics",
+    "path": "web/worker/apps/24nettbutikk/",
+    "route": "/app/24nettbutikk/"
+  },
+  "magento-web": {
+    "name": "ReAI Magento Sync",
+    "platform": "web",
+    "industry": "ecommerce-logistics",
+    "path": "web/worker/apps/magento/",
+    "route": "/app/magento/"
+  },
+  "prestashop-web": {
+    "name": "ReAI PrestaShop Sync",
+    "platform": "web",
+    "industry": "ecommerce-logistics",
+    "path": "web/worker/apps/prestashop/",
+    "route": "/app/prestashop/"
+  },
+  "shopware-web": {
+    "name": "ReAI Shopware 6 Sync",
+    "platform": "web",
+    "industry": "ecommerce-logistics",
+    "path": "web/worker/apps/shopware/",
+    "route": "/app/shopware/"
+  },
+  "wix-web": {
+    "name": "ReAI Wix Stores Sync",
+    "platform": "web",
+    "industry": "ecommerce-logistics",
+    "path": "web/worker/apps/wix/",
+    "route": "/app/wix/"
+  },
+  "hubspot-web": {
+    "name": "ReAI HubSpot CRM Sync",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/hubspot/",
+    "route": "/app/hubspot/"
+  },
+  "pipedrive-web": {
+    "name": "ReAI Pipedrive CRM Sync",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/pipedrive/",
+    "route": "/app/pipedrive/"
+  },
+  "toggl-web": {
+    "name": "ReAI Toggl Track Sync",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/toggl/",
+    "route": "/app/toggl/"
+  },
+  "control-forms-web": {
+    "name": "ReAI Control Forms",
+    "platform": "web",
+    "industry": "trades",
+    "path": "web/worker/apps/control-forms/",
+    "route": "/app/control-forms/"
+  },
+  "clockify-web": {
+    "name": "ReAI Clockify Sync",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/clockify/",
+    "route": "/app/clockify/"
+  },
+  "harvest-web": {
+    "name": "ReAI Harvest Sync",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/harvest/",
+    "route": "/app/harvest/"
+  },
+  "tidsbanken-web": {
+    "name": "ReAI Tidsbanken / SmartDok Import",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/tidsbanken/",
+    "route": "/app/tidsbanken/"
+  },
+  "pleo-web": {
+    "name": "ReAI Pleo Expenses Import",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/pleo/",
+    "route": "/app/pleo/"
+  },
+  "revolut-web": {
+    "name": "ReAI Revolut & Wise Import",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/revolut/",
+    "route": "/app/revolut/"
+  },
+  "recman-web": {
+    "name": "ReAI RecMan Accounting Bridge",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/recman/",
+    "route": "/app/recman/"
+  },
+  "hybel-web": {
+    "name": "ReAI Hybel Journal",
+    "platform": "web",
+    "industry": "real-estate",
+    "path": "web/worker/apps/hybel/",
+    "route": "/app/hybel/"
+  },
+  "fazile-web": {
+    "name": "ReAI Fazile Property Billing",
+    "platform": "web",
+    "industry": "real-estate",
+    "path": "web/worker/apps/fazile/",
+    "route": "/app/fazile/"
+  },
+  "smartdok-web": {
+    "name": "ReAI SmartDok",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/smartdok/",
+    "route": "/app/smartdok/"
+  },
+  "holte-web": {
+    "name": "ReAI EG HoltePortalen",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/holte/",
+    "route": "/app/holte/"
+  },
+  "handyman-web": {
+    "name": "ReAI Handyman",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/handyman/",
+    "route": "/app/handyman/"
+  },
+  "favrit-web": {
+    "name": "ReAI Favrit",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/favrit/",
+    "route": "/app/favrit/"
+  },
+  "extendago-web": {
+    "name": "ReAI ExtendaGO",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/extendago/",
+    "route": "/app/extendago/"
+  },
+  "superoffice-web": {
+    "name": "ReAI SuperOffice",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/superoffice/",
+    "route": "/app/superoffice/"
+  },
+  "lime-web": {
+    "name": "ReAI Lime CRM",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/lime/",
+    "route": "/app/lime/"
+  },
+  "planday-web": {
+    "name": "ReAI Planday",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/planday/",
+    "route": "/app/planday/"
+  },
+  "tamigo-web": {
+    "name": "ReAI Tamigo",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/tamigo/",
+    "route": "/app/tamigo/"
+  },
+  "huma-web": {
+    "name": "ReAI Huma HR",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/huma/",
+    "route": "/app/huma/"
+  },
+  "busy-web": {
+    "name": "ReAI Finago Busy",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/busy/",
+    "route": "/app/busy/"
+  },
+  "ticketco-web": {
+    "name": "ReAI TicketCo",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/ticketco/",
+    "route": "/app/ticketco/"
+  },
+  "ongoing-wms-web": {
+    "name": "ReAI Ongoing WMS",
+    "platform": "web",
+    "industry": "ecommerce-logistics",
+    "path": "web/worker/apps/ongoing-wms/",
+    "route": "/app/ongoing-wms/"
+  },
+  "abax-web": {
+    "name": "ReAI ABAX",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/abax/",
+    "route": "/app/abax/"
+  },
+  "easypractice-web": {
+    "name": "ReAI EasyPract",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/easypractice/",
+    "route": "/app/easypractice/"
+  },
+  "two-web": {
+    "name": "ReAI Two B2B",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/two/",
+    "route": "/app/two/"
+  },
+  "husleie-web": {
+    "name": "ReAI Husleie.no",
+    "platform": "web",
+    "industry": "real-estate",
+    "path": "web/worker/apps/husleie/",
+    "route": "/app/husleie/"
+  },
+  "quinyx-web": {
+    "name": "ReAI Quinyx",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/quinyx/",
+    "route": "/app/quinyx/"
+  },
+  "severa-web": {
+    "name": "ReAI Severa",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/severa/",
+    "route": "/app/severa/"
+  },
+  "squarespace-web": {
+    "name": "ReAI Squarespace",
+    "platform": "web",
+    "industry": "ecommerce-logistics",
+    "path": "web/worker/apps/squarespace/",
+    "route": "/app/squarespace/"
+  },
+  "paddle-web": {
+    "name": "ReAI Paddle",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/paddle/",
+    "route": "/app/paddle/"
+  },
+  "salesforce-web": {
+    "name": "ReAI Salesforce",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/salesforce/",
+    "route": "/app/salesforce/"
+  },
+  "aksjonaer-web": {
+    "name": "ReAI Aksjonær & Shares",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/aksjonaer/",
+    "route": "/app/aksjonaer/"
+  },
+  "4human-web": {
+    "name": "ReAI 4human HRM Employee Sync",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/4human/",
+    "route": "/app/4human/"
+  },
+  "amendo-web": {
+    "name": "ReAI Amendo Z-report Accounting",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/amendo/",
+    "route": "/app/amendo/"
+  },
+  "autogear-web": {
+    "name": "ReAI Autogear Driving Log",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/autogear/",
+    "route": "/app/autogear/"
+  },
+  "baemingo-web": {
+    "name": "ReAI Baemingo Daily Sales Accounting",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/baemingo/",
+    "route": "/app/baemingo/"
+  },
+  "caspeco-web": {
+    "name": "ReAI Caspeco Daily Sales Accounting",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/caspeco/",
+    "route": "/app/caspeco/"
+  },
+  "duell-web": {
+    "name": "ReAI Duell Z-report Accounting",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/duell/",
+    "route": "/app/duell/"
+  },
+  "flow-retail-web": {
+    "name": "ReAI Flow Retail Daily Accounting",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/flow-retail/",
+    "route": "/app/flow-retail/"
+  },
+  "fonn-web": {
+    "name": "ReAI Access Fonn",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/fonn/",
+    "route": "/app/fonn/"
+  },
+  "kvalitetskontroll-web": {
+    "name": "ReAI Kvalitetskontroll Hours Sync",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/kvalitetskontroll/",
+    "route": "/app/kvalitetskontroll/"
+  },
+  "mynt-web": {
+    "name": "ReAI Mynt Card Expenses",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/mynt/",
+    "route": "/app/mynt/"
+  },
+  "nshift-web": {
+    "name": "ReAI nShift Delivery Freight Rebilling",
+    "platform": "web",
+    "industry": "ecommerce-logistics",
+    "path": "web/worker/apps/nshift/",
+    "route": "/app/nshift/"
+  },
+  "ordrestyring-web": {
+    "name": "ReAI Ordrestyring Case Sync",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/ordrestyring/",
+    "route": "/app/ordrestyring/"
+  },
+  "pindena-web": {
+    "name": "ReAI Pindena Course Registration Accounting",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/pindena/",
+    "route": "/app/pindena/"
+  },
+  "proresult-web": {
+    "name": "ReAI Proresult Hours Import",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/proresult/",
+    "route": "/app/proresult/"
+  },
+  "svenn-web": {
+    "name": "ReAI Svenn Timesheet Import",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/svenn/",
+    "route": "/app/svenn/"
+  },
+  "proteria-web": {
+    "name": "ReAI Proteria Frakt Freight Rebilling",
+    "platform": "web",
+    "industry": "ecommerce-logistics",
+    "path": "web/worker/apps/proteria/",
+    "route": "/app/proteria/"
+  },
+  "psykbase-web": {
+    "name": "ReAI PsykBase Clinic Invoice Accounting",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/psykbase/",
+    "route": "/app/psykbase/"
+  },
+  "qliro-web": {
+    "name": "ReAI Qliro Checkout Settlement Reconcile",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/qliro/",
+    "route": "/app/qliro/"
+  },
+  "rackbeat-web": {
+    "name": "ReAI Rackbeat Product Sync",
+    "platform": "web",
+    "industry": "ecommerce-logistics",
+    "path": "web/worker/apps/rackbeat/",
+    "route": "/app/rackbeat/"
+  },
+  "sharefox-web": {
+    "name": "ReAI Sharefox Rental Sales",
+    "platform": "web",
+    "industry": "ecommerce-logistics",
+    "path": "web/worker/apps/sharefox/",
+    "route": "/app/sharefox/"
+  },
+  "sitoo-web": {
+    "name": "ReAI Sitoo POS Z-report Accounting",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/sitoo/",
+    "route": "/app/sitoo/"
+  },
+  "speedycraft-web": {
+    "name": "ReAI SpeedyCraft Work Order Sync",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/speedycraft/",
+    "route": "/app/speedycraft/"
+  },
+  "spense-web": {
+    "name": "ReAI Spense Settlement Reconcile",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/spense/",
+    "route": "/app/spense/"
+  },
+  "svea-web": {
+    "name": "ReAI Svea Checkout Settlement Reconcile",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/svea/",
+    "route": "/app/svea/"
+  },
+  "timely-web": {
+    "name": "ReAI Timely Timesheet Sync",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/timely/",
+    "route": "/app/timely/"
+  },
+  "walley-web": {
+    "name": "ReAI Walley Settlement Reconcile",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/walley/",
+    "route": "/app/walley/"
+  },
+  "workfeed-web": {
+    "name": "ReAI Workfeed Shift Hours",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/workfeed/",
+    "route": "/app/workfeed/"
+  },
+  "bikedesk-web": {
+    "name": "ReAI Bikedesk Day Close Accounting",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/bikedesk/",
+    "route": "/app/bikedesk/"
+  },
+  "billetto-web": {
+    "name": "ReAI Billetto Ticket Sales Accounting",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/billetto/",
+    "route": "/app/billetto/"
+  },
+  "driversnote-web": {
+    "name": "ReAI Driversnote Driving Log",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/driversnote/",
+    "route": "/app/driversnote/"
+  },
+  "eduadmin-web": {
+    "name": "ReAI EduAdmin Course Bookings",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/eduadmin/",
+    "route": "/app/eduadmin/"
+  },
+  "letsreg-web": {
+    "name": "ReAI LetsReg Settlement Accounting",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/letsreg/",
+    "route": "/app/letsreg/"
+  },
+  "mapon-web": {
+    "name": "ReAI Mapon Driving Log",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/mapon/",
+    "route": "/app/mapon/"
+  },
+  "mirakl-web": {
+    "name": "ReAI Mirakl Marketplace Payout Reconcile",
+    "platform": "web",
+    "industry": "ecommerce-logistics",
+    "path": "web/worker/apps/mirakl/",
+    "route": "/app/mirakl/"
+  },
+  "mollie-web": {
+    "name": "ReAI Mollie Settlement Reconcile",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/mollie/",
+    "route": "/app/mollie/"
+  },
+  "muntra-web": {
+    "name": "ReAI Muntra Ledger",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/muntra/",
+    "route": "/app/muntra/"
+  },
+  "qondor-web": {
+    "name": "ReAI Qondor Invoicing",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/qondor/",
+    "route": "/app/qondor/"
+  },
+  "rafisklaget-web": {
+    "name": "ReAI Råfisklaget Settlements",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/rafisklaget/",
+    "route": "/app/rafisklaget/"
+  },
+  "teamtailor-web": {
+    "name": "ReAI Teamtailor New Hires",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/teamtailor/",
+    "route": "/app/teamtailor/"
+  },
+  "timelog-web": {
+    "name": "ReAI TimeLog Hours",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/timelog/",
+    "route": "/app/timelog/"
+  },
+  "upsales-web": {
+    "name": "ReAI Upsales Orders",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/upsales/",
+    "route": "/app/upsales/"
+  },
+  "viatracks-web": {
+    "name": "ReAI ViaTracks Driving Log",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/viatracks/",
+    "route": "/app/viatracks/"
+  },
+  "webcrm-web": {
+    "name": "ReAI webCRM Orders",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/webcrm/",
+    "route": "/app/webcrm/"
+  },
+  "contracting-web": {
+    "name": "ReAI Contracting Works Invoicing",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/contracting/",
+    "route": "/app/contracting/"
+  },
+  "hiiretail-web": {
+    "name": "ReAI Hii Retail General Ledger",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/hiiretail/",
+    "route": "/app/hiiretail/"
+  },
+  "infosoft-web": {
+    "name": "ReAI INFO-Subscription Sales",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/infosoft/",
+    "route": "/app/infosoft/"
+  },
+  "kustom-web": {
+    "name": "ReAI Kustom Settlements",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/kustom/",
+    "route": "/app/kustom/"
+  },
+  "nexudus-web": {
+    "name": "ReAI Nexudus Invoices",
+    "platform": "web",
+    "industry": "real-estate",
+    "path": "web/worker/apps/nexudus/",
+    "route": "/app/nexudus/"
+  },
+  "edi-orders-web": {
+    "name": "ReAI EDI Order Import",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/edi-orders/",
+    "route": "/app/edi-orders/"
+  },
+  "odoo-web": {
+    "name": "ReAI Odoo Invoicing",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/odoo/",
+    "route": "/app/odoo/"
+  },
+  "officernd-web": {
+    "name": "ReAI OfficeRnD Invoices",
+    "platform": "web",
+    "industry": "real-estate",
+    "path": "web/worker/apps/officernd/",
+    "route": "/app/officernd/"
+  },
+  "opera-cloud-web": {
+    "name": "ReAI OPERA Cloud Daily Revenue",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/opera-cloud/",
+    "route": "/app/opera-cloud/"
+  },
+  "prodsys-web": {
+    "name": "ReAI ProdSys Invoicing",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/prodsys/",
+    "route": "/app/prodsys/"
+  },
+  "restolution-web": {
+    "name": "ReAI Restolution Daily Sales",
+    "platform": "web",
+    "industry": "payments",
+    "path": "web/worker/apps/restolution/",
+    "route": "/app/restolution/"
+  },
+  "sendregning-web": {
+    "name": "ReAI SendRegning Invoicing",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/sendregning/",
+    "route": "/app/sendregning/"
+  },
+  "servicebridge-web": {
+    "name": "ReAI GPS Insight Field Service Invoices",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/servicebridge/",
+    "route": "/app/servicebridge/"
+  },
+  "telaris-web": {
+    "name": "ReAI Telaris Invoices",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/telaris/",
+    "route": "/app/telaris/"
+  },
+  "younium-web": {
+    "name": "ReAI Younium Invoices",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/younium/",
+    "route": "/app/younium/"
+  }
+}

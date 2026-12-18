@@ -1,0 +1,9 @@
+<section id="industry-tools" class="section wrap">
+  <div class="section-head">
+    <h2>{{ T "industry_tools" }}</h2>
+    <p>{{ T "industry_intro" }}</p>
+  </div>
+  <div class="card-grid">
+    {{ range .Pages }}{{ if .Params.tool }}{{ partial "app-card" (dict "page" . "level" "h3") }}{{ end }}{{ end }}
+  </div>
+</section>

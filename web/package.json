@@ -1,0 +1,33 @@
+{
+  "name": "reai-apps-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "node ../tools/web/lint-site.mjs",
+    "lint:api": "node tools/lint-api.mjs",
+    "check": "npm run lint && npm run lint:api && npm run typecheck && npm test",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261203.1",
+    "acorn": "8.19.2",
+    "acorn-walk": "8.3.5",
+    "cf": "1.1.0",
+    "typescript": "^7.0.2",
+    "wrangler": "4.171.0"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true,
+    "workerd@1.20261201.1": true
+  },
+  "overrides": {
+    "miniflare": {
+      "ws": "8.23.1"
+    }
+  }
+}

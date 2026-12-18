@@ -1,0 +1,218 @@
+[
+  {
+    "nb": "Kasse og betaling",
+    "en": "Payments and POS",
+    "systems": [
+      {
+        "name": "Vipps",
+        "page": "/web-apps/vipps/"
+      },
+      {
+        "name": "PayPal POS (Zettle)",
+        "page": "/web-apps/zettle/"
+      },
+      {
+        "name": "SumUp",
+        "page": "/web-apps/sumup/"
+      },
+      {
+        "name": "Duell",
+        "page": "/web-apps/duell/"
+      },
+      {
+        "name": "Klarna",
+        "page": "/web-apps/klarna/"
+      },
+      {
+        "name": "Stripe",
+        "page": "/web-apps/stripe/"
+      }
+    ]
+  },
+  {
+    "nb": "Restaurant og butikk",
+    "en": "Restaurants and retail",
+    "systems": [
+      {
+        "name": "Caspeco",
+        "page": "/web-apps/caspeco/"
+      },
+      {
+        "name": "Favrit",
+        "page": "/web-apps/favrit/"
+      },
+      {
+        "name": "Baemingo",
+        "page": "/web-apps/baemingo/"
+      },
+      {
+        "name": "Amendo",
+        "page": "/web-apps/amendo/"
+      },
+      {
+        "name": "Front Systems",
+        "page": "/web-apps/front-systems/"
+      },
+      {
+        "name": "Sitoo",
+        "page": "/web-apps/sitoo/"
+      }
+    ]
+  },
+  {
+    "nb": "Nettbutikk og lager",
+    "en": "Ecommerce and warehouse",
+    "systems": [
+      {
+        "name": "Mystore",
+        "page": "/web-apps/mystore/"
+      },
+      {
+        "name": "24Nettbutikk",
+        "page": "/web-apps/24nettbutikk/"
+      },
+      {
+        "name": "Wix",
+        "page": "/web-apps/wix/"
+      },
+      {
+        "name": "Magento",
+        "page": "/web-apps/magento/"
+      },
+      {
+        "name": "Ongoing WMS",
+        "page": "/web-apps/ongoing-wms/"
+      },
+      {
+        "name": "Rackbeat",
+        "page": "/web-apps/rackbeat/"
+      }
+    ]
+  },
+  {
+    "nb": "Håndverk og bygg",
+    "en": "Trades and construction",
+    "systems": [
+      {
+        "name": "SmartDok",
+        "page": "/web-apps/smartdok/"
+      },
+      {
+        "name": "Kvalitetskontroll",
+        "page": "/web-apps/kvalitetskontroll/"
+      },
+      {
+        "name": "Fonn",
+        "page": "/web-apps/fonn/"
+      },
+      {
+        "name": "HoltePortalen",
+        "page": "/web-apps/holte/"
+      },
+      {
+        "name": "Ordrestyring",
+        "page": "/web-apps/ordrestyring/"
+      },
+      {
+        "name": "SpeedyCraft",
+        "page": "/web-apps/speedycraft/"
+      }
+    ]
+  },
+  {
+    "nb": "Timer, vakter og HR",
+    "en": "Hours, shifts and HR",
+    "systems": [
+      {
+        "name": "Tidsbanken",
+        "page": "/web-apps/tidsbanken/"
+      },
+      {
+        "name": "Planday",
+        "page": "/web-apps/planday/"
+      },
+      {
+        "name": "Quinyx",
+        "page": "/web-apps/quinyx/"
+      },
+      {
+        "name": "Huma",
+        "page": "/web-apps/huma/"
+      },
+      {
+        "name": "4human",
+        "page": "/web-apps/4human/"
+      },
+      {
+        "name": "Toggl",
+        "page": "/web-apps/toggl/"
+      }
+    ]
+  },
+  {
+    "nb": "Helse, salong og kurs",
+    "en": "Health, salons and courses",
+    "systems": [
+      {
+        "name": "EasyPractice",
+        "page": "/web-apps/easypractice/"
+      },
+      {
+        "name": "PsykBase",
+        "page": "/web-apps/psykbase/"
+      },
+      {
+        "name": "Pindena",
+        "page": "/web-apps/pindena/"
+      },
+      {
+        "name": "TicketCo",
+        "page": "/web-apps/ticketco/"
+      }
+    ]
+  },
+  {
+    "nb": "Eiendom og utleie",
+    "en": "Property and rentals",
+    "systems": [
+      {
+        "name": "Fazile",
+        "page": "/web-apps/fazile/"
+      },
+      {
+        "name": "Hybel",
+        "page": "/web-apps/hybel/"
+      },
+      {
+        "name": "Husleie.no",
+        "page": "/web-apps/husleie/"
+      },
+      {
+        "name": "Sharefox",
+        "page": "/web-apps/sharefox/"
+      }
+    ]
+  },
+  {
+    "nb": "Transport og bil",
+    "en": "Transport and vehicles",
+    "systems": [
+      {
+        "name": "ABAX",
+        "page": "/web-apps/abax/"
+      },
+      {
+        "name": "Autogear",
+        "page": "/web-apps/autogear/"
+      },
+      {
+        "name": "nShift",
+        "page": "/web-apps/nshift/"
+      },
+      {
+        "name": "Proteria",
+        "page": "/web-apps/proteria/"
+      }
+    ]
+  }
+]
