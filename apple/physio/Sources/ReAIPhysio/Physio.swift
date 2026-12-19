@@ -4,9 +4,13 @@ import UniformTypeIdentifiers
 
 @main
 struct Physio: App {
+    @State private var practice = FileManager.default.fileExists(atPath: PracticeStore.file.path)
     var body: some Scene {
         Window("ReAI Physio", id: "physio") {
-            Workspace()
+            Group {
+                if practice { PracticeView { practice = false } }
+                else { Workspace { practice = true } }
+            }
                 .frame(minWidth: 930, minHeight: 670)
                 .tint(ocean)
         }.defaultSize(width: 1160, height: 810)
@@ -16,6 +20,7 @@ struct Physio: App {
 let ocean = Color(red: 0.03, green: 0.45, blue: 0.41)
 
 struct Workspace: View {
+    let openPractice: () -> Void
     @State private var record = Journal.examples()
     @State private var store: Store?
     @State private var failed = false
@@ -118,6 +123,7 @@ struct Workspace: View {
                 }
             }
             Divider()
+            Button("Private practice…", action: openPractice).foregroundStyle(ocean).bold()
             Button("Monthly summary", systemImage: "chart.bar.doc.horizontal") { summary = true }
                 .foregroundStyle(summary ? ocean : Color.primary)
             Button("Export journal…", systemImage: "square.and.arrow.up") {

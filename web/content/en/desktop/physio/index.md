@@ -20,6 +20,10 @@ That’s the goal in the first case. Open the fourth visit and compare knee move
 
 [Try the walkthrough](/docs/physio/). The interface is in English. You can write notes in Norwegian.
 
+## Check access and recovery
+
+Choose **Private practice** to try a separate encrypted journal for one practitioner. Register a fictional patient, sign a note and add a correction. Review who opened the record, handle an access request and restore a backup on another computer. [Follow the test guide](/docs/physio/).
+
 ## What does it cost?
 
 You need no subscription or ReAI account. The MIT license lets you inspect and adapt the code. Take the sample notes with you as a readable JSON file or save monthly totals as CSV without names or clinical text.

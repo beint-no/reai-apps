@@ -82,6 +82,21 @@ jobs:
               throw "The $controlName control did not render. Exited: $($app.HasExited), exit code: $($app.ExitCode)"
             }
             Write-Output "Native window and $controlName control rendered: $($app.MainWindowTitle)"
+            if ($manifest.path -eq 'windows/physio') {
+              $practice = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Private practice…'
+              do {
+                Start-Sleep -Milliseconds 250
+                $open = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $practice)
+              } while ((-not $open -or -not $open.Current.IsEnabled) -and [DateTime]::UtcNow -lt $deadline)
+              $open.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+              $create = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Create workspace'
+              $deadline = [DateTime]::UtcNow.AddSeconds(12)
+              do {
+                Start-Sleep -Milliseconds 300
+                $form = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $create)
+              } while (-not $form -and [DateTime]::UtcNow -lt $deadline)
+              if (-not $form) { throw 'Private practice setup did not open' }
+            }
             if ($manifest.path -eq 'windows/terminal-check') {
               $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
               $passed = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Self-test passed'
