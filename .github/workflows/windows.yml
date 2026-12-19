@@ -8,7 +8,7 @@ on:
         description: Windows app to release (unsigned, no signing fee)
         required: true
         type: choice
-        options: [shipping-windows, pos-print-bridge-windows, time-tracker-windows, document-scanner-windows, terminal-check-windows]
+        options: [physio-windows, shipping-windows, pos-print-bridge-windows, time-tracker-windows, document-scanner-windows, terminal-check-windows]
 permissions:
   contents: read
 concurrency:
@@ -69,7 +69,7 @@ jobs:
             Add-Type -Path "$($desktopRuntime.FullName)/UIAutomationTypes.dll"
             Add-Type -Path "$($desktopRuntime.FullName)/UIAutomationClient.dll"
             $window = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
-            $controlName = if ($manifest.path -eq 'windows/terminal-check') { 'Run self-test' } else { 'Connect to ReAI' }
+            $controlName = if ($manifest.path -eq 'windows/physio') { 'Monthly summary' } elseif ($manifest.path -eq 'windows/terminal-check') { 'Run self-test' } else { 'Connect to ReAI' }
             $condition = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $controlName
             do {
               $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
@@ -79,9 +79,9 @@ jobs:
             } while (-not $app.HasExited -and [DateTime]::UtcNow -lt $deadline)
             if (-not $button) {
               Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=$started} -ErrorAction SilentlyContinue | Where-Object { $_.Message -like ('*' + $manifest.executable + '*') } | Select-Object -First 5 -ExpandProperty Message
-              throw "The connection control did not render. Exited: $($app.HasExited), exit code: $($app.ExitCode)"
+              throw "The $controlName control did not render. Exited: $($app.HasExited), exit code: $($app.ExitCode)"
             }
-            Write-Output "Native window and connection control rendered: $($app.MainWindowTitle)"
+            Write-Output "Native window and $controlName control rendered: $($app.MainWindowTitle)"
             if ($manifest.path -eq 'windows/terminal-check') {
               $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
               $passed = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Self-test passed'

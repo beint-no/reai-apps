@@ -45,6 +45,10 @@ with zipfile.ZipFile(path) as archive:
         raise SystemExit(f'Wrong executable architecture: {asset}')
 checksum = hashlib.sha256(path.read_bytes()).hexdigest()
 (args.directory / 'SHA256SUMS').write_text(f'{checksum}  {asset}\n')
+instruction = {
+    'physio-windows': 'Open a fictional case. This offline preview needs no account. **Never enter real patient data.**',
+    'terminal-check-windows': 'Open the app and click **Run self-test**. The self-test uses no account. A SmartPOS pilot paired to a live server can move real money.',
+}.get(args.app, 'Click **Connect to ReAI**, compare the browser code, choose a company and approve.')
 notes = f'''Windows 11 25H2 or newer. For **x64** Intel/AMD PCs.
 
 **Unsigned download.** Windows may show “Unknown publisher” or block this app. If SmartScreen offers **More info → Run anyway**, you can choose it after confirming that you downloaded this release from beint-no/reai-apps and trust it. Smart App Control, S mode, or workplace policy can prevent it from running; there may be no per-app override. Do not disable Windows security features to install it.
@@ -52,9 +56,9 @@ notes = f'''Windows 11 25H2 or newer. For **x64** Intel/AMD PCs.
 1. Download **{app['asset']}**.
 2. Right-click the ZIP → **Extract All**. Keep the entire extracted folder together.
 3. Open **{app['executable']}**. No .NET installation, build tools or administrator access is needed.
-4. {"Open the app and click **Run self-test**. The self-test uses no account. A SmartPOS pilot paired to a live server can move real money." if args.app == 'terminal-check-windows' else "Click **Connect to ReAI**, compare the browser code, choose a company and approve."}
+4. {instruction}
 
-{"To update, click **Check for updates** in the app; it downloads the new version and restarts into it. Updates also download in the background and install when you quit the app." if app.get('updates') else "To update, quit the app and extract the new version over the old folder."} {"" if args.app == 'terminal-check-windows' else "Account keys and app data stay in your Windows user profile."} To remove the app, quit it and delete its extracted folder; see the app README for stored data and access revocation.
+{"To update, click **Check for updates** in the app; it downloads the new version and restarts into it. Updates also download in the background and install when you quit the app." if app.get('updates') else "To update, quit the app and extract the new version over the old folder."} {"" if args.app in ('terminal-check-windows', 'physio-windows') else "Account keys and app data stay in your Windows user profile."} To remove the app, quit it and delete its extracted folder; see the app README for stored data and access revocation.
 
 `SHA256SUMS` contains download checksums. These detect changed downloads; they are not a publisher signature or a way around Windows security policy.
 

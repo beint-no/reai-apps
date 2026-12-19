@@ -13,7 +13,13 @@
       <div class="detail-actions">
         {{ with .Params.webAppUrl }}<a class="button primary" href="{{ . }}">{{ if $.Params.tool }}{{ T "open_tool" }}{{ else }}{{ T "open_web_app" }}{{ end }} →</a>{{ end }}
         {{ partial "downloads" . }}
-        <a class="button secondary" href="{{ site.Params.signupUrl }}">{{ T "try_reai_free" }} →</a>
+        {{ if eq .Params.appId "physio" }}
+          {{ with site.GetPage "/docs/physio/" }}<a class="button secondary" href="{{ .RelPermalink }}">{{ T "physio_guide" }} →</a>{{ end }}
+        {{ else if .Params.physioGuide }}
+          {{ with site.GetPage "/desktop/physio/" }}<a class="button primary" href="{{ .RelPermalink }}">{{ T "physio_download" }} →</a>{{ end }}
+        {{ else }}
+          <a class="button secondary" href="{{ site.Params.signupUrl }}">{{ T "try_reai_free" }} →</a>
+        {{ end }}
       </div>
       {{ if or .Params.sourcePath .Params.windowsSourcePath }}
         <div class="source-links">
@@ -22,6 +28,9 @@
         </div>
       {{ end }}
     </header>
+    {{ if eq .Params.appId "physio" }}
+      <img class="physio-preview" src="/physio-preview.avif" width="2320" height="1620" alt="{{ T "physio_preview" }}">
+    {{ end }}
     <div class="prose">{{ .Content }}</div>
     <section class="cta-band">
       <div>

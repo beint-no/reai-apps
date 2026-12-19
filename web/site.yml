@@ -144,6 +144,7 @@ languages:
           pageRef: /docs/
           weight: 4
 pageParams:
+  physioGuide: bool
   tool: bool
   eyebrow: string
   industry: string

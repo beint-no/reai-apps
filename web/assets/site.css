@@ -720,3 +720,12 @@ button:focus-visible {
     width: 100%;
   }
 }
+
+.physio-preview {
+  display: block;
+  width: min(100%, 980px);
+  height: auto;
+  margin: 28px auto 0;
+  border-radius: 12px;
+  box-shadow: 0 12px 36px rgb(20 38 70 / 12%);
+}
