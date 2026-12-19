@@ -45,9 +45,16 @@ struct BridgeState: Codable, Equatable, Sendable {
     var cursors: [String: Date] = [:]
     var receipts: [ReceiptRecord] = []
     var printer = PrinterSettings()
-    var openDrawerForCash = true
+    var openDrawerForCash = false
     var printQRCode = true
     var paused = false
+
+    func shouldOpenDrawer(for record: ReceiptRecord, at now: Date) -> Bool {
+        // A receipt can wait for hours or be retried. Only attach a pulse at the time of payment.
+        openDrawerForCash && !paused && !allCashPoints && cashPoints == [record.cashPointId]
+            && record.cash && record.state == .pending && record.attempts == 0
+            && (0...15).contains(now.timeIntervalSince(record.date))
+    }
 }
 
 /// Private JSON ledger in Application Support. Written atomically after every state change.

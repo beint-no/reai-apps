@@ -51,7 +51,7 @@ public static partial class ReceiptRenderer
         "invoice_transfer" => "Invoice transfer", "manual_correction" => "Manual correction", _ => method
     };
 
-    public static bool HasCash(Sale sale) => sale.Payments.Any(payment => payment.Method == "cash");
+    public static bool HasCash(Sale sale) => sale.Payments.Any(payment => payment.Method == "cash" && payment.Amount != 0);
 
     public static List<ReceiptElement> Render(Sale sale, ReceiptContext context)
     {

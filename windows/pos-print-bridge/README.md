@@ -27,7 +27,7 @@ Use **Check for updates**, then **Restart to update**. Close hides the window. Q
 3. Under **Receipt printer**, choose the printer and paper width, then click **Test print**.
 4. Tick **Open at sign-in** so printing starts in the tray when you sign in.
 
-Closing the window keeps printing in the notification area. Click the tray icon to open the window; right-click it for **Test print**, **Open drawer** and **Quit**. Starting the app again shows the running window instead of a second copy.
+Closing the window keeps printing in the notification area. Click the tray icon to open the window; right-click it for **Test print** and **Quit**. Starting the app again shows the running window instead of a second copy.
 
 Receipts from before you choose a cash point are not printed. Let one computer print each cash point, otherwise each receipt prints on every connected computer.
 
@@ -37,7 +37,8 @@ Receipts from before you choose a cash point are not printed. Let one computer p
 - **Installed printer (raw):** a USB printer added under **Settings → Bluetooth & devices → Printers & scanners**, for example with the Epson APD or Star driver, or **Generic / Text Only**. The app writes raw ESC/POS through the Windows spooler with the RAW datatype, bypassing the driver's rendering. Star printers must be set to ESC/POS mode.
 - **Paper width:** 80 mm prints 48 characters per line, 58 mm prints 32.
 - **Characters:** text is sent in code page PC865 (Nordic, `ESC t 5`), which contains Æ, Ø and Å on every Epson TM model. Characters outside PC865 are replaced by the closest letter or `?`.
-- **Cash drawer:** connect the drawer to the printer's RJ11/RJ12 drawer port. Expand **Cash drawer** to select the output specified by the printer and cable. The default is pin 2. Choose pin 5 only for hardware wired to the second output. Automatic opening sends one `ESC p` pulse for a cash payment or refund. **Open drawer** opens it manually.
+- **Cash drawer:** connect the drawer to the printer's RJ11/RJ12 drawer port. Expand **Cash drawer** to select the output specified by the printer and cable. The default is pin 2. Choose pin 5 only for hardware wired to the second output. Before signing in, you can use **Test print** for a sample page and confirm **Open drawer…** to send one `ESC p` pulse. Check the physical result yourself. A queued job can run later when the printer comes online.
+- **Automatic opening** defaults to off for new setups. Select one cash point and enable **Open for cash payments**. The bridge includes the pulse only on the first automatic attempt within 15 seconds of a nonzero cash payment or refund. Retries, manual prints and **All cash points** omit the pulse. Switching companies disables automatic opening. This local control does not enforce checkout or record drawer events in ReAI.
 - **Receipt QR code:** prints the same identifier as ReAI's receipt PDF with `GS ( k`. Turn it off if your printer cannot print QR codes.
 
 ## What is printed

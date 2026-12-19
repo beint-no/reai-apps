@@ -106,7 +106,7 @@ enum ReceiptRenderer {
          "invoice_transfer": "Invoice transfer", "manual_correction": "Manual correction"][method] ?? method
     }
 
-    static func hasCash(_ sale: Sale) -> Bool { sale.payments.contains { $0.method == "cash" } }
+    static func hasCash(_ sale: Sale) -> Bool { sale.payments.contains { $0.method == "cash" && $0.amount != 0 } }
 
     /// Lays out one receipt in the content and order of ReAI's fiscal receipt PDF.
     static func render(_ sale: Sale, context: ReceiptContext) throws(ReceiptError) -> [ReceiptElement] {

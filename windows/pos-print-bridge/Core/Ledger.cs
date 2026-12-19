@@ -69,9 +69,15 @@ public sealed class BridgeState
     public Dictionary<string, DateTimeOffset> Cursors { get; set; } = [];
     public List<ReceiptRecord> Receipts { get; set; } = [];
     public PrinterSettings Printer { get; set; } = new();
-    public bool OpenDrawerForCash { get; set; } = true;
+    public bool OpenDrawerForCash { get; set; }
     public bool PrintQrCode { get; set; } = true;
     public bool Paused { get; set; }
+
+    // A receipt can wait for hours or be retried. Only attach a pulse at the time of payment.
+    public bool ShouldOpenDrawer(ReceiptRecord record, DateTimeOffset now) =>
+        OpenDrawerForCash && !Paused && !AllCashPoints && CashPoints.Count == 1 && CashPoints[0] == record.CashPointId
+        && record.Cash && record.State == ReceiptState.Pending && record.Attempts == 0
+        && (now - record.Date).TotalSeconds is >= 0 and <= 15;
 }
 
 /// <summary>Private JSON ledger in LocalApplicationData. Written atomically after every state change. No access key is stored here.</summary>
