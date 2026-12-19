@@ -37,7 +37,23 @@ final class PrinterCheck {
     private(set) var lastOpen: Bool?
     private(set) var levels: [Bool] = []
     private(set) var error = ""
+    private var checkedAt = Date.now
     var active: Bool { connection != nil }
+
+    var signal: String { levels.map { $0 ? "HIGH" : "LOW" }.joined(separator: " → ") }
+
+    func report(drawer: Bool) -> String? {
+        guard !active else { return nil }
+        var lines = ["ReAI Terminal Check • macOS", checkedAt.ISO8601Format(),
+                     drawer ? "ESC/POS drawer • TCP 9100" : "ESC/POS printer • TCP 9100"]
+        if !error.isEmpty { lines.append(error) }
+        else if drawer && levels.count == 3 {
+            lines += ["Pin 3 • closed → open → closed: " + signal, instruction, "Status only. No pulse sent."]
+        } else if !drawer, let status {
+            lines += [status.summary, status.detail, "DLE EOT 1–4: " + status.bytes]
+        } else { return nil }
+        return lines.joined(separator: "\n")
+    }
 
     var instruction: String {
         switch levels.count {
@@ -66,6 +82,7 @@ final class PrinterCheck {
 
     func read(_ address: String, drawer: Bool) {
         guard !active else { return }
+        checkedAt = .now
         guard let ip = privateAddress(address), !registerAddresses().contains(address) else {
             reset("Enter the private IPv4 address of a separate test printer.")
             return
@@ -136,6 +153,7 @@ final class PrinterCheck {
 
 struct PrinterView: View {
     @State private var address = ""
+    @State private var copied = false
     let check: PrinterCheck
     let drawer: Bool
 
@@ -156,11 +174,11 @@ struct PrinterView: View {
                 }
                 if drawer { Text(check.instruction).fontWeight(.medium) }
                 HStack {
-                    Button(drawer ? "Read sensor" : "Check printer") { check.read(address, drawer: drawer) }
+                    Button(drawer ? "Read sensor" : "Check printer") { copied = false; check.read(address, drawer: drawer) }
                         .buttonStyle(.borderedProminent).disabled(address.isEmpty || check.active)
                     Button(check.active ? "Stop" : "Reset") { check.reset() }
                     if check.active { ProgressView().controlSize(.small) }
-                    if drawer { Text(check.levels.map { $0 ? "HIGH" : "LOW" }.joined(separator: " → ")).monospaced() }
+                    if drawer { Text(check.signal).monospaced() }
                 }
                 if let status = check.status {
                     Divider()
@@ -169,6 +187,12 @@ struct PrinterView: View {
                     Text("DLE EOT 1–4   " + status.bytes).monospaced().foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 if !check.error.isEmpty { Text(check.error) }
+                if let report = check.report(drawer: drawer) {
+                    Button(copied ? "Copied" : "Copy report") {
+                        NSPasteboard.general.clearContents()
+                        copied = NSPasteboard.general.setString(report, forType: .string)
+                    }.help("Copies the status and time without your printer address.")
+                }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
         }.onChange(of: drawer) { check.reset() }.onDisappear { check.reset() }
     }

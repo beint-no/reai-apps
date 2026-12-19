@@ -8,6 +8,8 @@ Select hardware first. The simulator, offline demo and connectivity checks use d
 - **Receipt printer** checks a dedicated network printer on TCP 9100. Enter its private IPv4 address and select **Check printer**. The app reads [Epson DLE EOT 1–4](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/dle_eot.html) in order and shows the status bytes. A model may lack individual sensors. A clean reading cannot prove a receipt printed. The test sends no print job, reset or drawer pulse.
 - **Cash drawer** reads pin 3 through a dedicated ESC/POS Ethernet printer on TCP 9100. Disconnect external buzzers. Read with the drawer closed, manually opened and closed again. Both signal polarities are supported. No kick pulse is sent. A passing sensor check does not provide an interlock, electronic journal or approved cash register.
 
+Use **Copy report** after a printer or drawer check to share the result and time without the printer IP. Include the printer and drawer model when sending feedback.
+
 ## Install
 
 Requires Windows 11 25H2 or newer. Download the x64 ZIP for your PC, choose **Extract All** and open ReAI.TerminalCheck.exe. Keep the files together. The Windows build is **unsigned**. SmartScreen or workplace policy may block it. Keep security protections enabled. Use **Check for updates**, then **Restart to update**. Delete the folder to uninstall.
