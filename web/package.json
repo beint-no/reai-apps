@@ -17,11 +17,12 @@
     "cf": "1.2.0",
     "esbuild": "0.28.2",
     "pkijs": "3.4.0",
-    "typescript": "^7.1.2",
+    "typescript": "7.1.2",
     "wrangler": "4.176.0"
   },
   "engines": {
-    "node": ">=26"
+    "node": ">=26.15.1",
+    "npm": ">=12.2.3"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
@@ -31,6 +32,18 @@
   "overrides": {
     "miniflare": {
       "ws": "8.23.4"
+    }
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=26.15.1",
+      "onFail": "error"
+    },
+    "packageManager": {
+      "name": "npm",
+      "version": ">=12.2.3",
+      "onFail": "error"
     }
   }
 }
