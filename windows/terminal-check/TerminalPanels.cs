@@ -79,6 +79,20 @@ public sealed partial class MainWindow
         var error = Note("");
         var read = new Button { Content = drawer ? "Read sensor" : "Check printer", IsEnabled = false };
         var reset = new Button { Content = "Reset" };
+        var copyStatus = new Button { Content = "Copy report", Visibility = Visibility.Collapsed };
+        ToolTipService.SetToolTip(copyStatus, "Copies the status and time without your printer address.");
+        copyStatus.Click += (_, _) =>
+        {
+            if (check.Report(drawer) is not { } result) return;
+            try
+            {
+                var data = new DataPackage();
+                data.SetText(result);
+                Clipboard.SetContent(data);
+                copyStatus.Content = "Copied";
+            }
+            catch (Exception) { copyStatus.Content = "Clipboard unavailable. Retry"; }
+        };
         CancellationTokenSource? reading = null;
 
         void Render()
@@ -87,6 +101,8 @@ public sealed partial class MainWindow
             details.Text = check.Status is { } status ? $"{status.Detail}\n\nDLE EOT 1–4   {status.Bytes}" : "";
             levels.Text = check.Levels;
             error.Text = check.Error;
+            copyStatus.Content = "Copy report";
+            copyStatus.Visibility = reading == null && check.Report(drawer) != null ? Visibility.Visible : Visibility.Collapsed;
             read.IsEnabled = reading == null && address.Text.Length > 0;
             reset.Content = reading == null ? "Reset" : "Stop";
             address.IsEnabled = modes.IsEnabled = reading == null;
@@ -127,6 +143,7 @@ public sealed partial class MainWindow
             panel.Children.Add(details);
         }
         panel.Children.Add(error);
+        panel.Children.Add(copyStatus);
         return panel;
     }
 

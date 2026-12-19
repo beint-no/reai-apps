@@ -37,6 +37,17 @@ public sealed class PrinterCheck
     public string Levels => string.Join(" → ", levels.Select(high => high ? "HIGH" : "LOW"));
     public bool Complete => levels.Count == 3;
     public string Error { get; private set; } = "";
+    private DateTimeOffset checkedAt = DateTimeOffset.UtcNow;
+
+    public string? Report(bool drawer)
+    {
+        string header = $"ReAI Terminal Check • Windows\n{checkedAt:O}\nESC/POS {(drawer ? "drawer" : "printer")} • TCP 9100\n";
+        if (Error.Length != 0) return header + Error;
+        if (drawer && Complete) return header + $"Pin 3 • closed → open → closed: {Levels}\n{Instruction}\nStatus only. No pulse sent.";
+        if (!drawer && Status is { } status) return header + $"{status.Summary}\n{status.Detail}\nDLE EOT 1–4: {status.Bytes}";
+        return null;
+    }
+
     public string Instruction => levels.Count switch
     {
         0 => "1. Close the test drawer.",
@@ -60,6 +71,7 @@ public sealed class PrinterCheck
 
     public async Task ReadAsync(string address, bool drawer, CancellationToken stop)
     {
+        checkedAt = DateTimeOffset.UtcNow;
         Error = "";
         Status = null;
         LastOpen = null;

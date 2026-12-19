@@ -8,6 +8,8 @@ Select hardware first. The simulator, offline demo and connectivity checks use d
 - **Receipt printer** checks a dedicated network printer on TCP 9100. Enter its private IPv4 address and select **Check printer**. The app reads [Epson DLE EOT 1–4](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/dle_eot.html) in order and shows the status bytes. A model may lack individual sensors. A clean reading cannot prove a receipt printed. The test sends no print job, reset or drawer pulse.
 - **Cash drawer** reads pin 3 through a dedicated ESC/POS Ethernet printer on TCP 9100. Disconnect external buzzers. Read with the drawer closed, manually opened and closed again. Both signal polarities are supported. No kick pulse is sent. A passing sensor check does not provide an interlock, electronic journal or approved cash register.
 
+Use **Copy report** after a printer or drawer check to share the result and time without the printer IP. Include the printer and drawer model when sending feedback.
+
 ## Install
 
 Requires macOS 15 or newer and Apple Silicon. Open the signed, notarized DMG and drag ReAI Terminal Check to Applications. macOS may ask for local network permission when listening. Use **Check for Updates…** to install a new release. To remove it, quit and move it to Trash.
