@@ -35,6 +35,11 @@ final class BridgeModel {
     private var clockOffset: TimeInterval = 0
     private var failures = 0
     private var printerRetryAt = Date.distantPast
+    var drawerStatus = ""
+    var drawerLevels: [Bool] = []
+    private var sampling = false
+    var drawerBusy = false
+    var drawerLocked: Bool { state.drawer != nil || drawerBusy || !drawerLevels.isEmpty }
     private var started = false
     private var loop: Task<Void, Never>?
     private var connection: Task<Void, Never>?
@@ -81,6 +86,12 @@ final class BridgeModel {
         } catch {
             self.error = error.localizedDescription
         }
+        Task {
+            while !Task.isCancelled {
+                if state.drawer != nil { await monitorDrawer() }
+                try? await Task.sleep(for: .milliseconds(450))
+            }
+        }
         await refreshQueues()
         loop = Task { [weak self] in
             while !Task.isCancelled {
@@ -119,6 +130,7 @@ final class BridgeModel {
 
     private func activate(token: String) async throws {
         let company = try await api.company(token: token)
+        guard state.drawer == nil || state.tenantId == company.id else { throw appError("Reconnect the company paired with the drawer.") }
         self.token = token
         self.company = company
         if state.tenantId != company.id {
@@ -307,8 +319,7 @@ final class BridgeModel {
             self.error = "The receipt ledger could not be saved, so receipt \(record.receiptNumber) was not printed. Printing is paused to prevent duplicates."
             return false
         }
-        let data = EscPos.encode(elements, columns: state.printer.columns, openDrawer: state.openDrawerForCash && ReceiptRenderer.hasCash(sale),
-                                 pin5: state.printer.useDrawerPin5 == true)
+        let data = EscPos.encode(elements, columns: state.printer.columns)
         switch await printer.send(data, to: state.printer) {
         case .sent:
             change(id) { $0.state = .printed; $0.detail = nil }
@@ -329,13 +340,8 @@ final class BridgeModel {
 
     func testPrint() async {
         busy = true; defer { busy = false }
-        let data = EscPos.encode(ReceiptRenderer.testPage(columns: state.printer.columns, printer: state.printer.title), columns: state.printer.columns, openDrawer: false)
+        let data = EscPos.encode(ReceiptRenderer.testPage(columns: state.printer.columns, printer: state.printer.title), columns: state.printer.columns)
         report(await printer.send(data, to: state.printer), success: "Test page sent to \(state.printer.title).")
-    }
-
-    func openDrawer() async {
-        busy = true; defer { busy = false }
-        report(await printer.send(EscPos.drawerOnly(pin5: state.printer.useDrawerPin5 == true), to: state.printer), success: "Drawer signal sent.")
     }
 
     private func report(_ outcome: SendOutcome, success: String) {
@@ -365,5 +371,91 @@ final class BridgeModel {
             ledgerStatus = "Paused: the receipt ledger could not be saved."
             readable = false
         }
+    }
+}
+
+extension BridgeModel {
+    var canPair: Bool {
+        readable && connected && !state.allCashPoints && state.cashPoints.count == 1 &&
+            state.printer.kind == .network && state.printer.configured
+    }
+
+    var drawerAction: String {
+        if state.drawer != nil { return "Unpair closed drawer" }
+        return ["Check closed drawer", "Check manually opened drawer", "Check closed drawer and pair"][drawerLevels.count]
+    }
+
+    func configureDrawer() async {
+        guard canPair, !drawerBusy, let token, let company else { return }
+        drawerBusy = true
+        defer { drawerBusy = false }
+        while sampling {
+            guard !Task.isCancelled else { return }
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        do {
+            guard let level = await printer.drawerLevel(state.printer) else { throw appError("No valid drawer signal. Check the printer and cable.") }
+            if let drawer = state.drawer {
+                guard level == drawer.closedLevel, drawer.edges.isEmpty else { throw appError("Close the drawer and wait for sync.") }
+                _ = try await api.drawer(drawer, action: "detach", reading: .init(open: false), token: token, company: company.id)
+                state.drawer = nil
+                save()
+                drawerStatus = "Drawer unpaired."
+            } else if drawerLevels.last == level {
+                drawerStatus = "Signal unchanged. Check the drawer position and cable."
+            } else if drawerLevels.count < 2 {
+                drawerLevels.append(level)
+                drawerStatus = drawerLevels.count == 1 ? "Open with the key, then check again." : "Close the drawer, then pair."
+            } else {
+                let drawer = Drawer(point: state.cashPoints[0], closedLevel: level)
+                drawerLevels = []
+                state.drawer = drawer
+                save()
+                guard readable else { return }
+                do {
+                    _ = try await api.drawer(drawer, action: "attach", reading: .init(open: false), token: token, company: company.id)
+                } catch let error as NSError where [400, 401, 403, 404, 409].contains(error.code) {
+                    state.drawer = nil
+                    save()
+                    throw error
+                }
+                drawerStatus = "Paired. Drawer closed."
+            }
+        } catch { drawerStatus = error.localizedDescription }
+    }
+
+    private func monitorDrawer() async {
+        guard canPair, !drawerBusy, var drawer = state.drawer, let token, let company else { return }
+        sampling = true
+        defer { sampling = false }
+        let start = ContinuousClock.now
+        let open = await printer.drawerLevel(state.printer).map { $0 != drawer.closedLevel }
+        let reading = Drawer.Reading(open: open)
+        if let open, drawer.lastOpen != open {
+            drawer.lastOpen = open
+            drawer.edges.append(reading)
+            state.drawer = drawer
+            save()
+        }
+        guard readable else { return }
+        do {
+            let command = try await api.drawer(drawer, action: "sample", reading: drawer.edges.first ?? reading, token: token, company: company.id)
+            if !drawer.edges.isEmpty {
+                state.drawer?.edges.removeFirst()
+                save()
+            }
+            drawerStatus = open.map { $0 ? "Drawer open. Close it to continue." : "Drawer closed." } ?? "No sensor signal. Check the printer."
+            if command.awaitingOpen && !command.pulse && open == false {
+                drawerStatus = "Waiting for drawer opening. Use the key if it stayed closed."
+            }
+            if command.pulse {
+                guard readable, open == false, drawer.edges.isEmpty, ContinuousClock.now - start < .seconds(1),
+                      await printer.drawerLevel(state.printer, pulseIfClosed: drawer) == drawer.closedLevel else {
+                    drawerStatus = "Check the drawer. Open with the key if needed."
+                    return
+                }
+                drawerStatus = "Opening drawer…"
+            }
+        } catch { drawerStatus = error.localizedDescription }
     }
 }

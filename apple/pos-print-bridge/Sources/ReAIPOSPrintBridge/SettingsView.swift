@@ -23,7 +23,7 @@ struct SettingsView: View {
             }
             connection
             if model.connected {
-                cashPoints
+                cashPoints.disabled(model.drawerLocked)
                 printer
                 receipts
             }
@@ -94,34 +94,44 @@ struct SettingsView: View {
 
     private var printer: some View {
         Section {
-            Picker("Printer", selection: Binding(get: { model.state.printer.kind }, set: { kind in model.update { $0.printer.kind = kind } })) {
-                Text("Network printer (port 9100)").tag(PrinterKind.network)
-                Text("Installed printer (raw)").tag(PrinterKind.installed)
-            }
-            if model.state.printer.kind == .network {
-                TextField("IP address or host name", text: Binding(get: { model.state.printer.host }, set: { host in model.update { $0.printer.host = host.trimmingCharacters(in: .whitespaces) } }))
-                TextField("Port", value: Binding(get: { model.state.printer.port }, set: { port in model.update { $0.printer.port = port } }), format: .number.grouping(.never))
-            } else {
-                HStack {
-                    Picker("Queue", selection: Binding(get: { model.state.printer.queue }, set: { queue in model.update { $0.printer.queue = queue } })) {
-                        Text("Choose a printer").tag("")
-                        ForEach(model.queues, id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ")).tag($0) }
-                    }
-                    Button { Task { await model.refreshQueues() } } label: { Image(systemName: "arrow.clockwise") }.help("Refresh printers")
+            Group {
+                Picker("Printer", selection: Binding(get: { model.state.printer.kind }, set: { kind in model.update { $0.printer.kind = kind } })) {
+                    Text("Network printer (port 9100)").tag(PrinterKind.network)
+                    Text("Installed printer (raw)").tag(PrinterKind.installed)
                 }
-            }
+                if model.state.printer.kind == .network {
+                    TextField("IP address or host name", text: Binding(get: { model.state.printer.host }, set: { host in model.update { $0.printer.host = host.trimmingCharacters(in: .whitespaces) } }))
+                    TextField("Port", value: Binding(get: { model.state.printer.port }, set: { port in model.update { $0.printer.port = port } }), format: .number.grouping(.never))
+                } else {
+                    HStack {
+                        Picker("Queue", selection: Binding(get: { model.state.printer.queue }, set: { queue in model.update { $0.printer.queue = queue } })) {
+                            Text("Choose a printer").tag("")
+                            ForEach(model.queues, id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ")).tag($0) }
+                        }
+                        Button { Task { await model.refreshQueues() } } label: { Image(systemName: "arrow.clockwise") }.help("Refresh printers")
+                    }
+                }
+            }.disabled(model.drawerLocked)
             Picker("Paper width", selection: Binding(get: { model.state.printer.paperWidth }, set: { width in model.update { $0.printer.paperWidth = width } })) {
                 Text("80 mm").tag(80)
                 Text("58 mm").tag(58)
             }.pickerStyle(.segmented)
             DisclosureGroup("Cash drawer") {
-                Toggle("Open for cash payments", isOn: Binding(get: { model.state.openDrawerForCash }, set: { on in model.update { $0.openDrawerForCash = on } }))
+                Text("Use one cash point and a dedicated network printer with a drawer switch. Pairing blocks checkout while open or offline. Requires POS configuration access.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Picker("Printer output", selection: Binding(get: { model.state.printer.useDrawerPin5 == true },
                                                           set: { pin5 in model.update { $0.printer.useDrawerPin5 = pin5 } })) {
                     Text("Pin 2 (default)").tag(false)
                     Text("Pin 5").tag(true)
+                }.disabled(model.drawerLocked)
+                HStack {
+                    Button(model.drawerAction) { Task { await model.configureDrawer() } }
+                        .disabled(!model.canPair || model.drawerBusy)
+                    if !model.drawerLevels.isEmpty {
+                        Button("Cancel") { model.drawerLevels = []; model.drawerStatus = "" }.disabled(model.drawerBusy)
+                    }
                 }
-                Button("Open drawer") { Task { await model.openDrawer() } }.disabled(!model.state.printer.configured)
+                if !model.drawerStatus.isEmpty { Text(model.drawerStatus).font(.callout) }
             }.disabled(model.busy)
             Toggle("Print receipt QR code", isOn: Binding(get: { model.state.printQRCode }, set: { on in model.update { $0.printQRCode = on } }))
             HStack {

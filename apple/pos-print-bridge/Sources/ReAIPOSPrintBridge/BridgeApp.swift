@@ -64,7 +64,6 @@ struct BridgeMenu: View {
         if let problem = model.connectionProblem ?? model.printerProblem ?? model.error { Text(problem) }
         Divider()
         Button("Test print") { Task { await model.testPrint() } }.disabled(!model.state.printer.configured || model.busy)
-        Button("Open drawer") { Task { await model.openDrawer() } }.disabled(!model.state.printer.configured || model.busy)
         Button(model.state.paused ? "Resume printing" : "Pause printing") { model.togglePaused() }.disabled(!model.connected)
         Divider()
         Button("Check for Updates…") { updater.check() }.disabled(!updater.available)

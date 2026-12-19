@@ -6,7 +6,6 @@ using System.Text.RegularExpressions;
 
 namespace ReAI.POSPrintBridge.Core;
 
-/// <summary>Public API client. Every call is a read; the bridge never writes to ReAI.</summary>
 public sealed class ReAIClient(HttpMessageHandler? handler = null) : IDisposable
 {
     public static readonly Uri Origin = new("https://app.reai.no/");
@@ -15,14 +14,20 @@ public sealed class ReAIClient(HttpMessageHandler? handler = null) : IDisposable
     { BaseAddress = Origin, Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 16 * 1024 * 1024 };
     public void Dispose() => http.Dispose();
 
-    private async Task<Timed<T>> Get<T>(string path, string token, int? company)
+    internal sealed record Command(bool Pulse, bool AwaitingOpen);
+    internal async Task<Command> Observe(Drawer drawer, string action, Drawer.Reading reading, string token, int company) =>
+        (await Request<Command>($"api/kassasystem/cash-points/{drawer.Point}/drawer", token, company,
+            JsonContent.Create(new { deviceId = drawer.Id, action, reading.Open, reading.ObservedAt }))).Value;
+
+    private async Task<Timed<T>> Request<T>(string path, string token, int? company, HttpContent? body = null)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        using var request = new HttpRequestMessage(body == null ? HttpMethod.Get : HttpMethod.Post, path) { Content = body };
+        using var timeout = body == null ? null : new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
         request.Headers.Authorization = new("Bearer", token);
         request.Headers.AcceptLanguage.ParseAdd("en");
         request.Headers.Accept.ParseAdd("application/json");
         if (company is int id) request.Headers.Add("X-Tenant-Id", id.ToString(CultureInfo.InvariantCulture));
-        using var response = await http.SendAsync(request);
+        using var response = await http.SendAsync(request, timeout?.Token ?? default);
         if (!response.IsSuccessStatusCode)
         {
             string? detail = null;
@@ -30,7 +35,7 @@ public sealed class ReAIClient(HttpMessageHandler? handler = null) : IDisposable
             throw new HttpRequestException(response.StatusCode switch
             {
                 HttpStatusCode.Unauthorized => "Your connection has expired. Disconnect and connect to ReAI again.",
-                HttpStatusCode.Forbidden => detail ?? "Your ReAI user needs kassasystem read and company read permission.",
+                HttpStatusCode.Forbidden => detail ?? (body == null ? "Your ReAI user needs kassasystem read and company read permission." : "Drawer pairing requires POS configuration access."),
                 _ => detail ?? $"ReAI could not be reached ({(int)response.StatusCode}). Retrying."
             }, null, response.StatusCode);
         }
@@ -39,7 +44,7 @@ public sealed class ReAIClient(HttpMessageHandler? handler = null) : IDisposable
     }
 
     public async Task<Company> Account(string token) =>
-        (await Get<Account>("api/me", token, null)).Value.Tenants is [{ Id: > 0 } company] ? company : throw new InvalidDataException("Connect again and choose one company in ReAI.");
+        (await Request<Account>("api/me", token, null)).Value.Tenants is [{ Id: > 0 } company] ? company : throw new InvalidDataException("Connect again and choose one company in ReAI.");
 
     private sealed record Address(string AddressPart1, string? AddressPart2, string? PostalCode, string City);
     private sealed record Registry(string Name, string? OrganizationNumber, string? CompanyTypeCode, Address? Address);
@@ -48,7 +53,7 @@ public sealed class ReAIClient(HttpMessageHandler? handler = null) : IDisposable
 
     public async Task<Merchant> Merchant(string token, int company)
     {
-        var settings = (await Get<Settings>("api/company-settings", token, company)).Value;
+        var settings = (await Request<Settings>("api/company-settings", token, company)).Value;
         var address = settings.Company.Address is { } a
             ? new[] { a.AddressPart1, a.AddressPart2 ?? "", string.Join(' ', new[] { a.PostalCode ?? "", a.City }.Where(part => part.Length > 0)) }.Where(line => line.Length > 0).ToArray()
             : [];
@@ -58,16 +63,16 @@ public sealed class ReAIClient(HttpMessageHandler? handler = null) : IDisposable
     public async Task<Dictionary<string, decimal>> VatRates(string token, int company)
     {
         Dictionary<string, decimal> rates = [];
-        foreach (var code in (await Get<List<VatCode>>("api/vat-codes", token, company)).Value) rates.TryAdd(code.Code, code.Rate);
+        foreach (var code in (await Request<List<VatCode>>("api/vat-codes", token, company)).Value) rates.TryAdd(code.Code, code.Rate);
         return rates;
     }
 
     /// <summary>One page of receipts from <paramref name="startAt"/> (inclusive), ordered by journal ID.</summary>
     public Task<Timed<SalesPage>> Sales(string token, int company, DateTimeOffset startAt, int? cashPoint, int page) =>
-        Get<SalesPage>($"api/kassasystem/sales?startAt={Uri.EscapeDataString(startAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture))}&page={page}&pageSize=100"
+        Request<SalesPage>($"api/kassasystem/sales?startAt={Uri.EscapeDataString(startAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture))}&page={page}&pageSize=100"
             + (cashPoint is int id ? "&cashPointId=" + id.ToString(CultureInfo.InvariantCulture) : ""), token, company);
 
-    public async Task<Sale> Sale(long id, string token, int company) => (await Get<Sale>($"api/kassasystem/sales/{id}", token, company)).Value;
+    public async Task<Sale> Sale(long id, string token, int company) => (await Request<Sale>($"api/kassasystem/sales/{id}", token, company)).Value;
 
     /// <summary>Browser device authorization. Returns an access key bound to the one company the user approves.</summary>
     public async Task<string> Connect(Action<string, Uri> showCode, CancellationToken cancellation)

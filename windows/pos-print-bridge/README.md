@@ -27,7 +27,7 @@ Use **Check for updates**, then **Restart to update**. Close hides the window. Q
 3. Under **Receipt printer**, choose the printer and paper width, then click **Test print**.
 4. Tick **Open at sign-in** so printing starts in the tray when you sign in.
 
-Closing the window keeps printing in the notification area. Click the tray icon to open the window; right-click it for **Test print**, **Open drawer** and **Quit**. Starting the app again shows the running window instead of a second copy.
+Closing the window keeps printing in the notification area. Click the tray icon to open the window; right-click it for **Test print** and **Quit**. Starting the app again shows the running window instead of a second copy.
 
 Receipts from before you choose a cash point are not printed. Let one computer print each cash point, otherwise each receipt prints on every connected computer.
 
@@ -37,7 +37,7 @@ Receipts from before you choose a cash point are not printed. Let one computer p
 - **Installed printer (raw):** a USB printer added under **Settings → Bluetooth & devices → Printers & scanners**, for example with the Epson APD or Star driver, or **Generic / Text Only**. The app writes raw ESC/POS through the Windows spooler with the RAW datatype, bypassing the driver's rendering. Star printers must be set to ESC/POS mode.
 - **Paper width:** 80 mm prints 48 characters per line, 58 mm prints 32.
 - **Characters:** text is sent in code page PC865 (Nordic, `ESC t 5`), which contains Æ, Ø and Å on every Epson TM model. Characters outside PC865 are replaced by the closest letter or `?`.
-- **Cash drawer:** connect the drawer to the printer's RJ11/RJ12 drawer port. Expand **Cash drawer** to select the output specified by the printer and cable. The default is pin 2. Choose pin 5 only for hardware wired to the second output. Automatic opening sends one `ESC p` pulse for a cash payment or refund. **Open drawer** opens it manually.
+- **Cash drawer** (optional). Select one cash point and a dedicated network ESC/POS printer with a drawer switch on pin 3. Choose output pin 2 or 5 to match the cable. With POS configuration permission, expand **Cash drawer** and check closed, open with the key, then closed again to pair. Existing installations must pair before automatic opening works. Cash payments and refunds request one opening independently of printing. Keep the bridge running. An open or disconnected drawer blocks checkout. Close and unpair before moving the printer or switching company.
 - **Receipt QR code:** prints the same identifier as ReAI's receipt PDF with `GS ( k`. Turn it off if your printer cannot print QR codes.
 
 ## What is printed

@@ -4,7 +4,7 @@ Native macOS menu bar app that prints ReAI POS fiscal receipts on ESC/POS therma
 
 Build from the root with `tools/apple/build.py pos-print-bridge`. Sparkle is the only third-party dependency and handles signed updates. MenuBarExtra plus one settings Window; LSUIElement; single instance (a second launch asks the first to show settings); SMAppService login item.
 
-Device authorization client `pos-print-bridge`; Keychain service `no.reai.posprintbridge`; state in `~/Library/Application Support/ReAI POS Print Bridge/bridge.json`. Read `/agentsapi/public` before changing requests. The bridge is read-only: `/api/me`, `/api/company-settings`, `/api/vat-codes`, `/api/kassasystem/sales` and `/api/kassasystem/sales/{id}`.
+Device authorization client `pos-print-bridge`; Keychain service `no.reai.posprintbridge`; state in `~/Library/Application Support/ReAI POS Print Bridge/bridge.json`. Read `/agentsapi/public` before changing requests. Receipt polling is read-only: `/api/me`, `/api/company-settings`, `/api/vat-codes`, `/api/kassasystem/sales` and `/api/kassasystem/sales/{id}`. Only a configured drawer posts sensor readings to `/api/kassasystem/cash-points/{cashPointId}/drawer`. Never pulse from receipt data.
 
 Fiscal rules (kassasystemforskriften, bokføringsforskriften § 5-1-2 and § 5-3-12, ReAI kassasystem/AGENTS.md):
 - Render only from the receipt snapshot. Never recompute prices, VAT or totals; group line VAT per code as ReAI's PDF does. Follow the content and order of ReAI's KassasystemReceiptPdfSvc. Statutory headings are Norwegian; other labels mirror ReAI's English receipt labels.

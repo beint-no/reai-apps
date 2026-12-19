@@ -3,7 +3,7 @@ using System.Globalization;
 namespace ReAI.POSPrintBridge.Core;
 
 /// <summary>Polls ReAI for new fiscal receipts on the chosen cash points and prints each original once. Runs on the UI thread.</summary>
-public sealed class BridgeModel(ReAIClient api, Store store, IRawPrinting printing)
+public sealed partial class BridgeModel(ReAIClient api, Store store, IRawPrinting printing)
 {
     /// <summary>Polling interval while healthy; errors back off to at most one minute.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(3);
@@ -70,6 +70,7 @@ public sealed class BridgeModel(ReAIClient api, Store store, IRawPrinting printi
     public async Task Activate(string accessToken)
     {
         var company = await api.Account(accessToken);
+        if (State.Drawer != null && State.TenantId != company.Id) throw new InvalidOperationException("Reconnect the company paired with the drawer.");
         token = accessToken;
         Company = company;
         if (State.TenantId != company.Id)
@@ -290,7 +291,7 @@ public sealed class BridgeModel(ReAIClient api, Store store, IRawPrinting printi
                 return false;
             }
             SendOutcome outcome;
-            try { outcome = await Send(EscPos.Encode(elements, State.Printer.Columns, State.OpenDrawerForCash && ReceiptRenderer.HasCash(sale), State.Printer.UseDrawerPin5)); }
+            try { outcome = await Send(EscPos.Encode(elements, State.Printer.Columns)); }
             catch (Exception e)
             {
                 // As after a crash mid-print: bytes may have reached the printer, so this receipt is never sent again.
@@ -318,9 +319,7 @@ public sealed class BridgeModel(ReAIClient api, Store store, IRawPrinting printi
         finally { Busy = false; Changed?.Invoke(); }
     }
 
-    public async Task TestPrint() => await Manual(EscPos.Encode(ReceiptRenderer.TestPage(State.Printer.Columns, State.Printer.Title), State.Printer.Columns, openDrawer: false), $"Test page sent to {State.Printer.Title}.");
-
-    public async Task OpenDrawer() => await Manual(EscPos.DrawerOnly(State.Printer.UseDrawerPin5), "Drawer signal sent.");
+    public async Task TestPrint() => await Manual(EscPos.Encode(ReceiptRenderer.TestPage(State.Printer.Columns, State.Printer.Title), State.Printer.Columns), $"Test page sent to {State.Printer.Title}.");
 
     private async Task Manual(byte[] data, string success)
     {

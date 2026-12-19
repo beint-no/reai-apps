@@ -180,8 +180,6 @@ public static partial class ReceiptRenderer
 public static class EscPos
 {
     public static readonly byte[] Initialize = [0x1B, 0x40, 0x1B, 0x74, 0x05, 0x1B, 0x52, 0x00];
-    /// <summary>ESC p 0: pulse drawer pin 2 for 50 ms, then wait 500 ms.</summary>
-    private static byte[] DrawerKick(bool pin5) => [0x1B, 0x70, pin5 ? (byte)1 : (byte)0, 0x19, 0xFA];
     /// <summary>GS V B 3: feed to the cutter and partial cut.</summary>
     public static readonly byte[] Cut = [0x1D, 0x56, 0x42, 0x03];
 
@@ -193,7 +191,7 @@ public static class EscPos
         ['€'] = "EUR", ['–'] = "-", ['—'] = "-", ['‘'] = "'", ['’'] = "'", ['“'] = "\"", ['”'] = "\"", ['…'] = "...", ['×'] = "x", [' '] = " ", ['\t'] = " "
     };
 
-    public static byte[] Encode(IEnumerable<ReceiptElement> elements, int columns, bool openDrawer, bool pin5 = false)
+    public static byte[] Encode(IEnumerable<ReceiptElement> elements, int columns)
     {
         List<byte> output = [.. Initialize];
         foreach (var element in elements)
@@ -226,11 +224,9 @@ public static class EscPos
                     break;
             }
         output.AddRange([0x0A, 0x0A, .. Cut]);
-        if (openDrawer) output.AddRange(DrawerKick(pin5));
         return [.. output];
     }
 
-    public static byte[] DrawerOnly(bool pin5) => [.. Initialize, .. DrawerKick(pin5)];
 
     /// <summary>GS ( k: QR model 2, error correction M, centred.</summary>
     public static byte[] QrCode(byte[] data, byte moduleSize)

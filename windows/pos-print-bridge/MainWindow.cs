@@ -21,7 +21,7 @@ public sealed class MainWindow : Window
     private readonly CancellationTokenSource running = new();
     private readonly TextBlock subtitle = Text("", dim: true), status = Text(""), approval = Text(""), problem = Warning(""), lastCheck = Text("", 12, dim: true);
     private readonly Button connect = new() { Content = "Connect to ReAI", Style = (Style)Application.Current.Resources["AccentButtonStyle"] }, disconnect;
-    private readonly CheckBox all = new() { Content = "All cash points" }, drawer = new() { Content = "Open cash drawer for cash payments" },
+    private readonly CheckBox all = new() { Content = "All cash points" },
         qr = new() { Content = "Print receipt QR code" }, paused = new() { Content = "Pause printing" }, atLogin = new() { Content = "Open at sign-in" };
     private readonly StackPanel cashPoints = new() { Spacing = 4 }, receipts = new() { Spacing = 8 };
     private readonly TextBox cashPointId = new() { PlaceholderText = "Cash point ID", Width = 140 }, host = new() { Header = "IP address or host name", MinWidth = 220 };
@@ -31,7 +31,9 @@ public sealed class MainWindow : Window
         paper = new() { Header = "Paper width", ItemsSource = new[] { "80 mm", "58 mm" }, MinWidth = 120 };
     private readonly ComboBox drawerOutput = new() { Header = "Printer output", ItemsSource = new[] { "Pin 2 (default)", "Pin 5" } };
     private readonly UpdateControl updates;
-    private readonly Button find, testPrint, openDrawer, refreshQueues;
+    private readonly TextBlock drawerStatus = Text("");
+    private readonly Button find, testPrint, configureDrawer, cancelDrawer, refreshQueues;
+    private readonly StackPanel cashPointSection;
     private readonly ProgressRing progress = new() { Width = 20, Height = 20 };
     private readonly InfoBar notice = new() { Severity = InfoBarSeverity.Informational }, error = new() { Severity = InfoBarSeverity.Warning };
     private readonly FrameworkElement connectView, connectedView;
@@ -61,7 +63,7 @@ public sealed class MainWindow : Window
         all.Click += (_, _) => { if (!rendering) model.SetAllCashPoints(all.IsChecked == true); };
         find = Command("Find cash points", model.FindCashPoints);
         cashPointId.KeyDown += (_, key) => { if (key.Key == Windows.System.VirtualKey.Enter) AddCashPoint(); };
-        var cashPointSection = Section("Cash points", all, cashPoints,
+        cashPointSection = Section("Cash points", all, cashPoints,
             Row(cashPointId, Command("Add", () => { AddCashPoint(); return Task.CompletedTask; }), find),
             Text("New receipts from the chosen cash points print here. Receipts from before you choose a cash point are not printed. Let one computer print each cash point.", 12, dim: true));
 
@@ -74,14 +76,16 @@ public sealed class MainWindow : Window
         {
             if (!rendering && drawerOutput.SelectedIndex >= 0) model.Update(s => s.Printer.UseDrawerPin5 = drawerOutput.SelectedIndex == 1);
         };
-        drawer.Click += (_, _) => model.Update(s => s.OpenDrawerForCash = drawer.IsChecked == true);
         qr.Click += (_, _) => model.Update(s => s.PrintQrCode = qr.IsChecked == true);
         paused.Click += (_, _) => model.Update(s => s.Paused = paused.IsChecked == true);
         refreshQueues = Command("Refresh printers", () => { shownQueues = null; Render(); return Task.CompletedTask; });
         refreshQueues.VerticalAlignment = VerticalAlignment.Bottom;
         testPrint = Command("Test print", model.TestPrint);
-        openDrawer = Command("Open drawer", model.OpenDrawer);
-        var cashDrawer = new Expander { Header = "Cash drawer", Content = Stack(8, drawer, Row(drawerOutput, openDrawer)) };
+        configureDrawer = Command("Check closed drawer", model.ConfigureDrawer);
+        cancelDrawer = Command("Cancel", () => { model.CancelDrawer(); return Task.CompletedTask; });
+        var cashDrawer = new Expander { Header = "Cash drawer", Content = Stack(8,
+            Text("Use one cash point and a dedicated network printer with a drawer switch. Pairing blocks checkout while open or offline. Requires POS configuration access.", 12, dim: true),
+            drawerOutput, Row(configureDrawer, cancelDrawer), drawerStatus) };
         var printerSection = Section("Receipt printer", Row(kind, paper), Row(host, port), Row(queue, refreshQueues), cashDrawer, qr, Row(testPrint, paused),
             Text("ESC/POS thermal printers such as Epson TM or Star in ESC/POS mode. The drawer connects to the printer's drawer port.", 12, dim: true));
 
@@ -109,7 +113,6 @@ public sealed class MainWindow : Window
         [
             ("Open ReAI POS Print Bridge", ShowWindow, () => true),
             ("Test print", () => _ = model.TestPrint(), () => model.State.Printer.Configured && !model.Busy),
-            ("Open drawer", () => _ = model.OpenDrawer(), () => model.State.Printer.Configured && !model.Busy),
             ("-", () => { }, () => true),
             ("Quit", Quit, () => !model.Busy)
         ]);
@@ -128,7 +131,7 @@ public sealed class MainWindow : Window
         try { if (Credentials.Read() is { } token) await model.Activate(token); }
         catch (Exception e) { model.Error = e.Message; }
         Render();
-        await model.Run(running.Token);
+        await Task.WhenAll(model.Run(running.Token), model.MonitorDrawer(running.Token));
     }
 
     public void ShowWindow()
@@ -258,9 +261,14 @@ public sealed class MainWindow : Window
             if (printer.Kind == PrinterKind.Installed && shownQueues == null) queue.ItemsSource = shownQueues = spool.Queues();
             queue.SelectedItem = printer.Queue.Length > 0 ? printer.Queue : null;
             drawerOutput.SelectedIndex = printer.UseDrawerPin5 ? 1 : 0;
-            drawerOutput.IsEnabled = !busy;
-            drawer.IsChecked = state.OpenDrawerForCash; qr.IsChecked = state.PrintQrCode; paused.IsChecked = state.Paused;
-            testPrint.IsEnabled = openDrawer.IsEnabled = printer.Configured && !busy;
+            cashPointSection.IsEnabled = kind.IsEnabled = host.IsEnabled = port.IsEnabled = drawerOutput.IsEnabled = !model.DrawerLocked;
+            configureDrawer.Content = model.DrawerAction;
+            configureDrawer.IsEnabled = model.CanPair && !model.DrawerBusy && !busy;
+            cancelDrawer.Visibility = Shown(model.Calibrating);
+            cancelDrawer.IsEnabled = !model.DrawerBusy;
+            drawerStatus.Text = model.DrawerStatus;
+            qr.IsChecked = state.PrintQrCode; paused.IsChecked = state.Paused;
+            testPrint.IsEnabled = printer.Configured && !busy;
 
             var records = model.Receipts.Take(40).ToList();
             var receiptKey = $"{busy}|{printer.Configured}|" + string.Join(";", records.Select(r => $"{r.Id}:{r.State}:{r.Detail}"));

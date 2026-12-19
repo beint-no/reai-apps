@@ -69,7 +69,7 @@ public sealed class BridgeState
     public Dictionary<string, DateTimeOffset> Cursors { get; set; } = [];
     public List<ReceiptRecord> Receipts { get; set; } = [];
     public PrinterSettings Printer { get; set; } = new();
-    public bool OpenDrawerForCash { get; set; } = true;
+    public Drawer? Drawer { get; set; }
     public bool PrintQrCode { get; set; } = true;
     public bool Paused { get; set; }
 }

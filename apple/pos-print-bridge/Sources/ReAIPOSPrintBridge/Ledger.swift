@@ -45,7 +45,7 @@ struct BridgeState: Codable, Equatable, Sendable {
     var cursors: [String: Date] = [:]
     var receipts: [ReceiptRecord] = []
     var printer = PrinterSettings()
-    var openDrawerForCash = true
+    var drawer: Drawer?
     var printQRCode = true
     var paused = false
 }

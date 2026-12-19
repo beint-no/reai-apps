@@ -126,7 +126,7 @@ actor RawPrinter {
 }
 
 /// Resolves a callback-based job exactly once and records whether bytes started flowing.
-private final class Gate: @unchecked Sendable {
+final class Gate: @unchecked Sendable {
     private let lock = NSLock()
     private var done = false
     private var begun = false

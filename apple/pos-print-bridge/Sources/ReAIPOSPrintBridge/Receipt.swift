@@ -284,14 +284,10 @@ enum ReceiptRenderer {
 /// Text uses code page PC865 (Nordic, ESC t 5), which has Æ Ø Å æ ø å on every Epson TM model.
 enum EscPos {
     static let initialize: [UInt8] = [0x1B, 0x40, 0x1B, 0x74, 0x05, 0x1B, 0x52, 0x00]
-    /// ESC p 0: pulse drawer pin 2 for 50 ms, then wait 500 ms.
-    private static func drawerKick(pin5: Bool) -> [UInt8] {
-        [0x1B, 0x70, pin5 ? 1 : 0, 0x19, 0xFA]
-    }
     /// GS V B 3: feed to the cutter and partial cut.
     static let cut: [UInt8] = [0x1D, 0x56, 0x42, 0x03]
 
-    static func encode(_ elements: [ReceiptElement], columns: Int, openDrawer: Bool, pin5: Bool = false) -> Data {
+    static func encode(_ elements: [ReceiptElement], columns: Int) -> Data {
         var out = initialize
         for element in elements {
             switch element {
@@ -315,11 +311,9 @@ enum EscPos {
             }
         }
         out += [0x0A, 0x0A] + cut
-        if openDrawer { out += drawerKick(pin5: pin5) }
         return Data(out)
     }
 
-    static func drawerOnly(pin5: Bool) -> Data { Data(initialize + drawerKick(pin5: pin5)) }
 
     /// GS ( k: QR model 2, error correction M, centred.
     static func qr(_ data: [UInt8], moduleSize: UInt8) -> [UInt8] {
