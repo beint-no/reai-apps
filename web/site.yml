@@ -22,6 +22,10 @@ endpoints:
   - /app/wix/
   - /app/front-systems/
   - /app/toggl/
+  - /app/dmp/
+  - /app/dmp/report
+  - /app/dmp/sample
+  - /app/dmp/setup
   - /app/clockify/
   - /app/harvest/
   - /app/tidsbanken/
