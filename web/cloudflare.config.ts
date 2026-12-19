@@ -3,7 +3,7 @@ import { bindings, defineConfig, exports } from "cf/config";
 export default defineConfig(({ mode }) => ({
 	worker: {
 		name: "apps-reai-no",
-		compatibilityDate: "2026-12-01",
+		compatibilityDate: "2026-12-16",
 		entrypoint: "worker.js",
 		workersDev: false,
 		previewUrls: false,
