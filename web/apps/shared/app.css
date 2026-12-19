@@ -235,6 +235,25 @@
     }
   }
 
+  [data-dmp-certificate] {
+    max-width: 760px;
+    overflow-wrap: anywhere;
+
+    & section:not(.app-intro) {
+      padding: 24px;
+      background: var(--r-surface);
+      border: 1px solid var(--r-line);
+      border-radius: 16px;
+    }
+
+    & .stack-sm {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    & :is(h2, p) { margin: 0; }
+    & input[type="file"] { inline-size: 100%; }
+  }
+
   [data-edi-orders] {
     grid-template-columns: minmax(0, 1fr);
     overflow-wrap: anywhere;

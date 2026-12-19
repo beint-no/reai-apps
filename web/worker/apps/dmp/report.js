@@ -1,4 +1,5 @@
 // @ts-check
+import { HttpError } from '../../lib/http.js';
 import { reaiRequest } from '../../lib/reai.js';
 
 /** @typedef {{accountNumber:string, name:string}} Subaccount */
@@ -66,6 +67,11 @@ function ore(value) {
   return result;
 }
 
+/** @param {string} line */
+function multiplier(line) {
+  return line.startsWith('B') || ['Purchases', 'I', 'Review'].includes(line) ? 1 : -1;
+}
+
 export function worksheet() {
   /** @type {Map<string, {line:string, number:string, name:string, value:number, count:number}>} */
   const details = new Map();
@@ -91,14 +97,24 @@ export function worksheet() {
         const name = p.generalSubsidiaryLedgerName ?? '';
         const line = classify(number, name);
         // Costs in B and I are positive. Discounts and finance costs reduce income.
-        const sign = line.startsWith('B') || ['Purchases','I','Review'].includes(line) ? 1 : -1;
-        add(line, number, name, sign * ore(p.amount));
+        add(line, number, name, multiplier(line) * ore(p.amount));
       }
     }
   }
 
-  function result() {
-    const rows = [...details.values()];
+  /** @param {FormData|null} [form] */
+  function result(form = null) {
+    const original = [...details.values()];
+    const rows = original.map((row, i) => {
+      if (row.line !== 'Review' || !form) return row;
+      const line = String(form.get('line-' + i) || 'Review');
+      return { ...row, line, value: row.value * multiplier(line) };
+    });
+    const sources = original.map((row, i) => ({ ...row, i, selected: rows[i]?.line ?? row.line }))
+      .filter(row => row.line === 'Review');
+    if (form && form.get('snapshot') !== JSON.stringify(original)) {
+      throw new HttpError(409, 'The ledger has changed. Generate a fresh worksheet before assigning balances.');
+    }
     /** @param {string} line */
     const sum = line => rows.filter(r => r.line === line).reduce((total, r) => total + r.value, 0);
     /** @type {{code:string, title:string, value:number, subtotal:boolean}[]} */
@@ -126,13 +142,18 @@ export function worksheet() {
     const profit = item('F', 'Before operating support', before) + item('G', 'Operating support');
     item('H', 'Pharmacy result', profit);
     item('I', 'Intangible amortisation');
-    return { lines, rows, review: rows.filter(r => r.line === 'Review'), income, costs, profit };
+    const targets = lines.filter(l => !l.subtotal && !['Opening', 'Closing'].includes(l.code));
+    if (sources.some(s => s.selected !== 'Review' && !targets.some(l => l.code === s.selected))) {
+      throw new HttpError(400, 'Choose a valid accounting line.');
+    }
+    return { lines, rows, sources, targets, snapshot: JSON.stringify(original),
+      review: rows.filter(r => r.line === 'Review'), income, costs, profit };
   }
   return { include, result };
 }
 
-/** @param {import('../../lib/types.d.ts').Env} env @param {Connection} connection */
-export async function loadReport(env, connection) {
+/** @param {import('../../lib/types.d.ts').Env} env @param {Connection} connection @param {FormData|null} [form] */
+export async function loadReport(env, connection, form = null) {
   const report = worksheet();
   /** @param {string} startDate @param {string} endDate @param {string} accountFrom @param {string} accountTo */
   async function read(startDate, endDate, accountFrom, accountTo) {
@@ -148,5 +169,5 @@ export async function loadReport(env, connection) {
     const month = '2026-' + String(i + 1).padStart(2, '0');
     await read(month + '-01', month + '-' + days, '3000', '8299');
   }
-  return report.result();
+  return report.result(form);
 }

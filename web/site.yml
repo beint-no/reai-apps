@@ -26,6 +26,8 @@ endpoints:
   - /app/dmp/report
   - /app/dmp/sample
   - /app/dmp/setup
+  - /app/dmp/certificate
+  - /app/dmp/sign
   - /app/clockify/
   - /app/harvest/
   - /app/tidsbanken/

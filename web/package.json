@@ -11,9 +11,12 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261217.1",
+    "@libpdf/core": "0.5.4",
     "acorn": "8.19.2",
     "acorn-walk": "8.3.5",
     "cf": "1.2.0",
+    "esbuild": "0.28.2",
+    "pkijs": "3.4.0",
     "typescript": "^7.1.2",
     "wrangler": "4.176.0"
   },

@@ -28,7 +28,7 @@ try {
     throw new Error('App HTML lint must render without upstream requests.');
   };
   const routes = Object.values(apps).filter(app => app.platform === 'web').map(app => app.route);
-  for (const route of [...routes, '/app/dmp/setup', '/app/dmp/report', '/app/dmp/sample', ...forms.map(form => '/app/control-forms/' + form.id + '/')]) {
+  for (const route of [...routes, '/app/dmp/setup', '/app/dmp/report', '/app/dmp/sample', '/app/dmp/sign', '/app/dmp/certificate', ...forms.map(form => '/app/control-forms/' + form.id + '/')]) {
     const response = await worker.fetch(new Request(new URL(route, 'https://apps.reai.no')), {});
     if (!response.ok || !response.headers.get('content-type')?.startsWith('text/html')) {
       throw new Error(`${route} returned HTTP ${response.status} instead of an HTML page.`);
