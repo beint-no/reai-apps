@@ -1,7 +1,7 @@
 # DMP pharmacy reporting
 
 Route `/app/dmp/` in the shared Worker. Last verified 2026-12-19. Build with `tools/web/build.py --offline`.
-This is a working paper for **financial year 2026 only**, one calendar-year pharmacy per NOK company. Keep DMP rules here. ReAI owns the standard chart, posting validation, VAT, payroll and permissions.
+Prepare and sign reports for **financial year 2026 only**, one calendar-year pharmacy per NOK company. Keep DMP rules here. ReAI owns the standard chart, posting validation, VAT, payroll and permissions.
 
 ## Authority and release checks
 
@@ -22,6 +22,15 @@ This is a working paper for **financial year 2026 only**, one calendar-year phar
 ## API and verification
 
 Read [ReAI management AgentsAPI](https://app.reai.no/agentsapi/public) and the operation schemas. Use shared device approval and the session company. Ledger read for GET `/api/general-sub-accounts` and GET `/api/ledger/general`. Aggregate company-currency movements, including reversals, in disjoint periods. Never sum monthly opening balances. Fail the whole report on a failed period. Avoid running during posting.
-Only the confirmed setup POST uses ledger write via POST `/api/general-sub-accounts`. Recheck company and existing names, create only selected missing pairs, and refresh after partial failure. No renames, deletions, vouchers, credential storage or external disclosure.
+Only the confirmed setup POST uses ledger write via POST `/api/general-sub-accounts`. Recheck company and existing names, create only selected missing pairs, and refresh after partial failure. No renames, deletions or vouchers. Worksheet assignment changes only this calculation. Match the submitted snapshot against the current ledger before applying it and keep the debit-positive source in the CSV.
+
+## Electronic signing
+
+- Keep the worksheet separate from the official workbook. Accept the user's unsigned PDF export of the completed FY2026 workbook, including Information first. A user must check the accounting year, licence, completeness and correspondence with Excel. Never sign the sample or a generated approximation. Confirm DMP accepts the signature method. ReAI stamps signer emails and timestamps. This is not a certificate-based PDF signature.
+- Browser signing at `/app/dmp/certificate` is independent of ReAI Documents. Keep this page isolated with a restrictive CSP. Never transmit, log or persist PDF, PKCS#12 or password data. Use the pinned local signing library and an explicit action. A basic PAdES signature covers the PDF, with a first-page footer in the reserved bottom margin. The signer must validate certificate trust and arrange separate auditor signing on the same file. Never print or rewrite a signed copy.
+- Test with a temporary certificate, a synthetic multi-page PDF, an incorrect password and a signed input. Check for zero network traffic during signing, inspect the rendered first page and verify full document coverage independently with pdfsig. A disposable self-signed issuer should be untrusted.
+- The selected company and current user come from the session and GET `/api/me`. Use document permissions and the paginated GET and multipart POST `/api/documents`. Match a single active non-agreement document by year, licence and upload fingerprint. ReAI may optimise stored bytes. Verify the reviewed GET `/api/documents/{id}/content` fingerprint again before signing.
+- GET `/api/documents/{id}/sign-requests` before POST. Only explicit approval by the authorised representative may set `signOnBehalf` and invite a separate auditor. Never expose personal signing URLs, sign as the auditor, retry uncertain writes automatically or infer delivery from HTTP success. Check recorded email and signature timestamps. Resolve failed invitations in ReAI Documents. Inspect the finished PDF including page one. Filing remains external.
+- Exercise the full flow with a local mail sink and synthetic PDF. Verify upload, duplicate detection, signer and company changes, changed content, mail failure, pending, auditor signing, download and readable stamps.
 
 Verify the sample, signed discounts and finance, stock, parent postings, unknown names, repeat setup, stale company selection, partial errors and CSV download. Use synthetic data only. Keep catalog pages in `web/content/{en,nb}/web-apps/dmp/` aligned.
