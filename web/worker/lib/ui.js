@@ -132,6 +132,7 @@ const APP_LINKS = [
   ['/app/hubspot/', 'HubSpot CRM'],
   ['/app/pipedrive/', 'Pipedrive CRM'],
   ['/app/toggl/', 'Toggl Track'],
+  ['/app/dmp/', 'DMP pharmacy reporting'],
   ['/app/clockify/', 'Clockify'],
   ['/app/harvest/', 'Harvest'],
   ['/app/tidsbanken/', 'Tidsbanken'],

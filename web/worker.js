@@ -15,6 +15,7 @@ import { handle as app_clockify } from './worker/apps/clockify/index.js';
 import { handle as app_contracting } from './worker/apps/contracting/index.js';
 import { handle as app_dintero } from './worker/apps/dintero/index.js';
 import { handle as app_driversnote } from './worker/apps/driversnote/index.js';
+import { handle as app_dmp } from './worker/apps/dmp/index.js';
 import { handle as app_duell } from './worker/apps/duell/index.js';
 import { handle as app_easypractice } from './worker/apps/easypractice/index.js';
 import { handle as app_edi_orders } from './worker/apps/edi-orders/index.js';
@@ -134,6 +135,7 @@ const ROUTES = {
   'contracting': app_contracting,
   'dintero': app_dintero,
   'driversnote': app_driversnote,
+  'dmp': app_dmp,
   'duell': app_duell,
   'easypractice': app_easypractice,
   'edi-orders': app_edi_orders,

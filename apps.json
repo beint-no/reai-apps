@@ -242,6 +242,13 @@
     "path": "web/worker/apps/control-forms/",
     "route": "/app/control-forms/"
   },
+  "dmp-web": {
+    "name": "ReAI DMP Pharmacy Reporting",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/dmp/",
+    "route": "/app/dmp/"
+  },
   "clockify-web": {
     "name": "ReAI Clockify Sync",
     "platform": "web",
