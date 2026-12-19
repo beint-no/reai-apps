@@ -205,6 +205,7 @@ const APP_LINKS = [
   ['/app/workfeed/', 'Workfeed'],
   ['/app/4human/', '4human'],
   ['/app/mynt/', 'Mynt'],
+  ['/app/physica/', 'Physica Web'],
   ['/app/psykbase/', 'PsykBase'],
   ['/app/pindena/', 'Pindena'],
   ['/app/edi-orders/', 'EDI Orders'],

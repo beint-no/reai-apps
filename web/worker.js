@@ -68,6 +68,7 @@ import { handle as app_proresult } from './worker/apps/proresult/index.js';
 import { handle as app_svenn } from './worker/apps/svenn/index.js';
 export { SvennTimesheetWrite } from './worker/apps/svenn/timesheet-write.js';
 import { handle as app_proteria } from './worker/apps/proteria/index.js';
+import { handle as app_physica } from './worker/apps/physica/index.js';
 import { handle as app_psykbase } from './worker/apps/psykbase/index.js';
 import { handle as app_qliro } from './worker/apps/qliro/index.js';
 import { handle as app_qondor } from './worker/apps/qondor/index.js';
@@ -185,6 +186,7 @@ const ROUTES = {
   'prodsys': app_prodsys,
   'proresult': app_proresult,
   'proteria': app_proteria,
+  'physica': app_physica,
   'psykbase': app_psykbase,
   'qliro': app_qliro,
   'qondor': app_qondor,
@@ -263,7 +265,12 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/app' || url.pathname.startsWith('/app/')) {
-      return withAppHeaders(await handleApp(request, env, url.pathname), url.protocol === 'https:');
+      const response = withAppHeaders(await handleApp(request, env, url.pathname), url.protocol === 'https:');
+      if (url.pathname === '/app/physica/' && request.method === 'GET') {
+        const policy = response.headers.get('content-security-policy');
+        if (policy) response.headers.set('content-security-policy', policy.replace("connect-src 'self'", "connect-src 'self' https://system.physica.no/api/v1/invoices"));
+      }
+      return response;
     }
     return env.ASSETS.fetch(request);
   },

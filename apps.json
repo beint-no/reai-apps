@@ -550,6 +550,13 @@
     "path": "web/worker/apps/ordrestyring/",
     "route": "/app/ordrestyring/"
   },
+  "physica-web": {
+    "name": "ReAI Physica Web Monthly Accounts",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/physica/",
+    "route": "/app/physica/"
+  },
   "pindena-web": {
     "name": "ReAI Pindena Course Registration Accounting",
     "platform": "web",

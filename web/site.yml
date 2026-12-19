@@ -80,6 +80,7 @@ endpoints:
   - /app/workfeed/
   - /app/4human/
   - /app/mynt/
+  - /app/physica/
   - /app/psykbase/
   - /app/pindena/
   - /app/bikedesk/
