@@ -33,7 +33,7 @@ public sealed class MainWindow : Window
     private readonly UpdateControl updates;
     private readonly TextBlock drawerStatus = Text("");
     private readonly Button find, testPrint, configureDrawer, cancelDrawer, refreshQueues;
-    private readonly StackPanel cashPointSection;
+    private readonly Button addPoint;
     private readonly ProgressRing progress = new() { Width = 20, Height = 20 };
     private readonly InfoBar notice = new() { Severity = InfoBarSeverity.Informational }, error = new() { Severity = InfoBarSeverity.Warning };
     private readonly FrameworkElement connectView, connectedView;
@@ -63,8 +63,9 @@ public sealed class MainWindow : Window
         all.Click += (_, _) => { if (!rendering) model.SetAllCashPoints(all.IsChecked == true); };
         find = Command("Find cash points", model.FindCashPoints);
         cashPointId.KeyDown += (_, key) => { if (key.Key == Windows.System.VirtualKey.Enter) AddCashPoint(); };
-        cashPointSection = Section("Cash points", all, cashPoints,
-            Row(cashPointId, Command("Add", () => { AddCashPoint(); return Task.CompletedTask; }), find),
+        addPoint = Command("Add", () => { AddCashPoint(); return Task.CompletedTask; });
+        var cashPointSection = Section("Cash points", all, cashPoints,
+            Row(cashPointId, addPoint, find),
             Text("New receipts from the chosen cash points print here. Receipts from before you choose a cash point are not printed. Let one computer print each cash point.", 12, dim: true));
 
         kind.SelectionChanged += (_, _) => { if (!rendering && kind.SelectedIndex >= 0) model.Update(s => s.Printer.Kind = kind.SelectedIndex == 0 ? PrinterKind.Network : PrinterKind.Installed); };
@@ -261,7 +262,9 @@ public sealed class MainWindow : Window
             if (printer.Kind == PrinterKind.Installed && shownQueues == null) queue.ItemsSource = shownQueues = spool.Queues();
             queue.SelectedItem = printer.Queue.Length > 0 ? printer.Queue : null;
             drawerOutput.SelectedIndex = printer.UseDrawerPin5 ? 1 : 0;
-            cashPointSection.IsEnabled = kind.IsEnabled = host.IsEnabled = port.IsEnabled = drawerOutput.IsEnabled = !model.DrawerLocked;
+            all.IsEnabled = addPoint.IsEnabled = cashPointId.IsEnabled = !model.DrawerLocked;
+            foreach (var box in cashPoints.Children.OfType<CheckBox>()) box.IsEnabled = !model.DrawerLocked;
+            kind.IsEnabled = host.IsEnabled = port.IsEnabled = drawerOutput.IsEnabled = !model.DrawerLocked;
             configureDrawer.Content = model.DrawerAction;
             configureDrawer.IsEnabled = model.CanPair && !model.DrawerBusy && !busy;
             cancelDrawer.Visibility = Shown(model.Calibrating);
