@@ -111,6 +111,8 @@ final class BridgeModel {
     func cancelConnect() { connection?.cancel() }
 
     func disconnect() async {
+        guard !busy else { return }
+        busy = true; defer { busy = false }
         connection?.cancel()
         do { try await credentials.delete() } catch { self.error = error.localizedDescription; return }
         token = nil; company = nil; merchant = nil; referenceLoaded = nil; sales = [:]
@@ -124,6 +126,7 @@ final class BridgeModel {
         if state.tenantId != company.id {
             // Another company: start a fresh selection, keep the other company's receipt history.
             state.tenantId = company.id
+            state.openDrawerForCash = false
             state.allCashPoints = false; state.cashPoints = []; state.knownCashPoints = [:]
             state.baselines = [:]; state.cursors = [:]
             save()
@@ -283,7 +286,7 @@ final class BridgeModel {
     /// Returns false when the printer is unavailable, so the queue waits.
     @discardableResult
     func printOriginal(_ id: Int64) async -> Bool {
-        guard let token, let company, let record = state.receipts.first(where: { $0.id == id && $0.tenantId == company.id }),
+        guard !busy, let token, let company, let record = state.receipts.first(where: { $0.id == id && $0.tenantId == company.id }),
               [.pending, .blocked, .skipped].contains(record.state) else { return false }
         busy = true; defer { busy = false }
         let elements: [ReceiptElement]
@@ -307,7 +310,7 @@ final class BridgeModel {
             self.error = "The receipt ledger could not be saved, so receipt \(record.receiptNumber) was not printed. Printing is paused to prevent duplicates."
             return false
         }
-        let data = EscPos.encode(elements, columns: state.printer.columns, openDrawer: state.openDrawerForCash && ReceiptRenderer.hasCash(sale),
+        let data = EscPos.encode(elements, columns: state.printer.columns, openDrawer: state.shouldOpenDrawer(for: record, at: serverNow) && ReceiptRenderer.hasCash(sale),
                                  pin5: state.printer.useDrawerPin5 == true)
         switch await printer.send(data, to: state.printer) {
         case .sent:
@@ -328,12 +331,14 @@ final class BridgeModel {
     }
 
     func testPrint() async {
+        guard !busy, state.printer.configured else { return }
         busy = true; defer { busy = false }
         let data = EscPos.encode(ReceiptRenderer.testPage(columns: state.printer.columns, printer: state.printer.title), columns: state.printer.columns, openDrawer: false)
         report(await printer.send(data, to: state.printer), success: "Test page sent to \(state.printer.title).")
     }
 
     func openDrawer() async {
+        guard !busy, state.printer.configured else { return }
         busy = true; defer { busy = false }
         report(await printer.send(EscPos.drawerOnly(pin5: state.printer.useDrawerPin5 == true), to: state.printer), success: "Drawer signal sent.")
     }

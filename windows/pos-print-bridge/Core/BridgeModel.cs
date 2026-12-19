@@ -76,6 +76,7 @@ public sealed class BridgeModel(ReAIClient api, Store store, IRawPrinting printi
         {
             // Another company: start a fresh selection, keep the other company's receipt history.
             State.TenantId = company.Id;
+            State.OpenDrawerForCash = false;
             State.AllCashPoints = false; State.CashPoints = []; State.KnownCashPoints = []; State.Baselines = []; State.Cursors = [];
             Save();
         }
@@ -264,7 +265,7 @@ public sealed class BridgeModel(ReAIClient api, Store store, IRawPrinting printi
     /// Returns false when the printer or ReAI is unavailable, so the queue waits.</summary>
     public async Task<bool> PrintOriginal(long id)
     {
-        if (token == null || Company is not { } company || Receipts.FirstOrDefault(r => r.Id == id) is not { } record || record.State is not (ReceiptState.Pending or ReceiptState.Blocked or ReceiptState.Skipped)) return false;
+        if (Busy || token == null || Company is not { } company || Receipts.FirstOrDefault(r => r.Id == id) is not { } record || record.State is not (ReceiptState.Pending or ReceiptState.Blocked or ReceiptState.Skipped)) return false;
         Busy = true; Changed?.Invoke();
         try
         {
@@ -279,6 +280,7 @@ public sealed class BridgeModel(ReAIClient api, Store store, IRawPrinting printi
             catch (ReceiptException e) { Change(record, r => { r.State = ReceiptState.Blocked; r.Detail = e.Message + " Fix it in ReAI and click Print, or print the receipt from ReAI instead."; }); return true; }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException)
             { ConnectionProblem = e.Message; return false; }
+            bool openDrawer = State.ShouldOpenDrawer(record, ServerNow) && ReceiptRenderer.HasCash(sale);
             var (previousState, previousAttempts, previousUpdate) = (record.State, record.Attempts, record.UpdatedAt);
             Change(record, r => { r.State = ReceiptState.Printing; r.Attempts++; });
             // Send only after the printing state reached disk; otherwise a restart would print this original again.
@@ -290,7 +292,7 @@ public sealed class BridgeModel(ReAIClient api, Store store, IRawPrinting printi
                 return false;
             }
             SendOutcome outcome;
-            try { outcome = await Send(EscPos.Encode(elements, State.Printer.Columns, State.OpenDrawerForCash && ReceiptRenderer.HasCash(sale), State.Printer.UseDrawerPin5)); }
+            try { outcome = await Send(EscPos.Encode(elements, State.Printer.Columns, openDrawer, State.Printer.UseDrawerPin5)); }
             catch (Exception e)
             {
                 // As after a crash mid-print: bytes may have reached the printer, so this receipt is never sent again.
@@ -324,6 +326,7 @@ public sealed class BridgeModel(ReAIClient api, Store store, IRawPrinting printi
 
     private async Task Manual(byte[] data, string success)
     {
+        if (Busy || !State.Printer.Configured) return;
         Busy = true; Changed?.Invoke();
         try
         {

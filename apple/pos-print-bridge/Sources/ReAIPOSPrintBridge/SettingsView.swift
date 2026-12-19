@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Bindable var model: BridgeModel
     @ObservedObject var updater: AppUpdater
     @State private var cashPointText = ""
+    @State private var confirmDrawer = false
     @State private var confirmDisconnect = false
     @State private var confirmPrint: ReceiptRecord?
     @State private var openAtLogin = LoginItem.enabled
@@ -22,11 +23,9 @@ struct SettingsView: View {
                 }
             }
             connection
-            if model.connected {
-                cashPoints
-                printer
-                receipts
-            }
+            if model.connected { cashPoints.disabled(model.busy) }
+            printer.disabled(model.busy)
+            if model.connected { receipts }
             Section {
                 Button("Check for Updates…") { updater.check() }.disabled(!updater.available)
                 Toggle("Open at login", isOn: $openAtLogin)
@@ -40,6 +39,9 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .safeAreaInset(edge: .bottom) { messages }
+        .confirmationDialog("Send a drawer pulse to \(model.state.printer.title)?", isPresented: $confirmDrawer) {
+            Button("Open drawer") { Task { await model.openDrawer() } }
+        } message: { Text("This may open a physical drawer. Only test on an authorized printer.") }
         .confirmationDialog("Disconnect this Mac?", isPresented: $confirmDisconnect) {
             Button("Disconnect", role: .destructive) { Task { await model.disconnect() } }
         } message: { Text("Receipts stop printing here. Revoke access in your ReAI profile to remove it from ReAI.") }
@@ -115,19 +117,22 @@ struct SettingsView: View {
                 Text("58 mm").tag(58)
             }.pickerStyle(.segmented)
             DisclosureGroup("Cash drawer") {
-                Toggle("Open for cash payments", isOn: Binding(get: { model.state.openDrawerForCash }, set: { on in model.update { $0.openDrawerForCash = on } }))
+                if model.connected {
+                    Toggle("Open for cash payments", isOn: Binding(get: { model.state.openDrawerForCash }, set: { on in model.update { $0.openDrawerForCash = on } }))
+                    Text("Select one cash point for automatic opening. Only the first attempt within 15 seconds sends a pulse.").font(.caption)
+                }
                 Picker("Printer output", selection: Binding(get: { model.state.printer.useDrawerPin5 == true },
                                                           set: { pin5 in model.update { $0.printer.useDrawerPin5 = pin5 } })) {
                     Text("Pin 2 (default)").tag(false)
                     Text("Pin 5").tag(true)
                 }
-                Button("Open drawer") { Task { await model.openDrawer() } }.disabled(!model.state.printer.configured)
+                Button("Open drawer…") { confirmDrawer = true }.disabled(!model.state.printer.configured)
             }.disabled(model.busy)
-            Toggle("Print receipt QR code", isOn: Binding(get: { model.state.printQRCode }, set: { on in model.update { $0.printQRCode = on } }))
+            if model.connected { Toggle("Print receipt QR code", isOn: Binding(get: { model.state.printQRCode }, set: { on in model.update { $0.printQRCode = on } })) }
             HStack {
                 Button("Test print") { Task { await model.testPrint() } }
                 Spacer()
-                Toggle("Pause printing", isOn: Binding(get: { model.state.paused }, set: { _ in model.togglePaused() }))
+                if model.connected { Toggle("Pause printing", isOn: Binding(get: { model.state.paused }, set: { _ in model.togglePaused() })) }
             }.disabled(!model.state.printer.configured || model.busy)
         } header: { Text("Receipt printer") } footer: {
             Text("ESC/POS thermal printers such as Epson TM or Star in ESC/POS mode. The drawer connects to the printer's drawer port.")
