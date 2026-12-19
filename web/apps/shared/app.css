@@ -210,6 +210,31 @@
     gap: 20px;
   }
 
+  [data-physica] {
+    grid-template-columns: minmax(0, 1fr);
+
+    & fieldset {
+      min-inline-size: 0;
+      padding: 0;
+      border: 0;
+      margin: 0;
+    }
+
+    & summary {
+      color: var(--r-brand);
+      cursor: pointer;
+    }
+
+    & .inline-row {
+      margin-block-start: 8px;
+    }
+
+    & :is(input, select) {
+      min-width: 0;
+      max-width: 100%;
+    }
+  }
+
   [data-edi-orders] {
     grid-template-columns: minmax(0, 1fr);
     overflow-wrap: anywhere;
@@ -315,6 +340,7 @@
     }
   }
 
+  [data-physica] input[type="month"],
   input[type="text"],
   input[type="password"],
   input[type="url"],

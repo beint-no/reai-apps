@@ -158,6 +158,10 @@
         "page": "/web-apps/easypractice/"
       },
       {
+        "name": "Physica Web",
+        "page": "/web-apps/physica/"
+      },
+      {
         "name": "PsykBase",
         "page": "/web-apps/psykbase/"
       },
