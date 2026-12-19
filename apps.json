@@ -1,4 +1,19 @@
 {
+  "physio": {
+    "name": "ReAI Physio",
+    "path": "apple/physio",
+    "executable": "ReAIPhysio",
+    "bundle_id": "no.reai.physio",
+    "icon": "make-icon.swift",
+    "asset": "ReAI-Physio-Apple-Silicon.dmg"
+  },
+  "physio-windows": {
+    "platform": "windows",
+    "name": "ReAI Physio for Windows",
+    "path": "windows/physio",
+    "executable": "ReAI.Physio.exe",
+    "asset": "ReAI-Physio-Windows-x64.zip"
+  },
   "time-tracker": {
     "name": "ReAI Time Tracker",
     "path": "apple/time-tracker",

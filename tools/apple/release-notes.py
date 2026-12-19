@@ -8,7 +8,9 @@ from build import configuration
 
 app = configuration(sys.argv[1])
 connection = 'Open the app, click **Connect to ReAI**, choose a company, and approve in your browser.'
-if sys.argv[1] == 'terminal-check':
+if sys.argv[1] == 'physio':
+    connection = 'Open a fictional case. This offline preview needs no account. **Never enter real patient data.**'
+elif sys.argv[1] == 'terminal-check':
     connection = 'Open the app and click **Run self-test**. The self-test uses no account. A SmartPOS pilot paired to a live server can move real money.'
 updating = ("While idle, the app checks for signed updates every 24 hours on weekdays, downloads them automatically "
             "and installs them when you quit. Use **Check for Updates…** in the app any day when idle."
