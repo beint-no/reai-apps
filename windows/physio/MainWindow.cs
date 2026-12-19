@@ -30,7 +30,10 @@ public sealed class MainWindow : Window
         Title = "ReAI Physio";
         SystemBackdrop = new MicaBackdrop();
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-        AppWindow.Resize(new SizeInt32(Math.Min(1190, area.Width), Math.Min(860, area.Height - 40)));
+        var width = Math.Min(1190, area.Width);
+        var height = Math.Min(860, area.Height - 20);
+        AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - width) / 2,
+            area.Y + (area.Height - height) / 2, width, height));
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "physio.ico"));
         var left = Stack(14);
         left.Width = 246;
@@ -214,7 +217,7 @@ public sealed class MainWindow : Window
     {
         var body = Stack(8);
         var history = current.Visits.Take(index).Select(v => read(v)?.ToString() ?? "–").TakeLast(6);
-        var title = Text(label + "   / 10", 15, true);
+        var title = Text($"{label}   {read(Note)?.ToString() ?? "–"} / 10", 15, true);
         title.Foreground = Teal();
         body.Children.Add(Columns(title, Text("Prior   " + string.Join(" → ", history), 13), 1));
         var choices = new Grid { ColumnSpacing = 2 };

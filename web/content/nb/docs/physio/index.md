@@ -1,4 +1,5 @@
 ---
+physioGuide: true
 title: Slik tester du journalføring i ReAI Physio
 seoTitle: Journalnotat i fysioterapi – eksempel og eksport | ReAI Physio
 description: Følg en fiktiv knepasient gjennom fire konsultasjoner. Se hvordan du fører et notat, retter det og henter ut månedstall uten pasientnavn.

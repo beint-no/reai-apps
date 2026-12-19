@@ -1,4 +1,5 @@
 ---
+physioGuide: true
 title: Try a physiotherapy visit in ReAI Physio
 seoTitle: Physiotherapy note example and export guide | ReAI Physio
 description: Follow a fictional knee case through four visits. Learn how to finalize a note, append a correction and export monthly totals without patient names.
