@@ -11,7 +11,7 @@ using Windows.UI;
 
 namespace ReAI.Physio;
 
-public sealed class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     private readonly StackPanel list = Stack(6);
     private readonly StackPanel page = Stack(15);
@@ -44,6 +44,7 @@ public sealed class MainWindow : Window
         left.Children.Add(search);
         left.Children.Add(Text("CASELOAD", 12, true));
         left.Children.Add(list);
+        left.Children.Add(ActionButton("Private practice…", () => { if (!saving) Gate(); }));
         left.Children.Add(ActionButton("Monthly summary", Summary));
         left.Children.Add(ActionButton("Export journal…", async () => await Export(false)));
         left.Children.Add(ActionButton("Reset demo…", Reset));
@@ -59,11 +60,13 @@ public sealed class MainWindow : Window
         Grid.SetColumn(right, 1);
         layout.Children.Add(right);
         var viewer = new ScrollViewer { Content = layout, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+        demoView = viewer;
         Content = viewer;
         viewer.SizeChanged += (_, _) => layout.Width = Math.Max(940, viewer.ActualWidth - 18);
         viewer.IsEnabled = false;
         layout.Loaded += async (_, _) =>
         {
+            if (current != null) return;
             try { journal = await Store.Load(); }
             catch { temporary = true; state.Text = "Could not open saved demo. This session is temporary. Files left untouched."; }
             Select(journal.Cases[0]);
@@ -72,11 +75,13 @@ public sealed class MainWindow : Window
         search.TextChanged += (_, _) => Cases();
         AppWindow.Closing += (_, args) =>
         {
+            if (disk != null) LockPractice();
             if (!saving) return;
             closing = true;
             viewer.IsEnabled = false;
             args.Cancel = true;
         };
+        InitializePractice();
     }
 
     private Button FinishButton()
@@ -321,11 +326,11 @@ public sealed class MainWindow : Window
     }
 
     private async Task<bool> Confirm(string title, object content, string action) =>
-        await new ContentDialog { XamlRoot = page.XamlRoot, Title = title, Content = content,
+        await new ContentDialog { XamlRoot = Content.XamlRoot, Title = title, Content = content,
             PrimaryButtonText = action, CloseButtonText = "Cancel" }.ShowAsync() == ContentDialogResult.Primary;
 
     private async Task Message(string message) =>
-        await new ContentDialog { XamlRoot = page.XamlRoot, Title = "ReAI Physio", Content = message, CloseButtonText = "OK" }.ShowAsync();
+        await new ContentDialog { XamlRoot = Content.XamlRoot, Title = "ReAI Physio", Content = message, CloseButtonText = "OK" }.ShowAsync();
 
     private static SolidColorBrush Teal() => new(Color.FromArgb(255, 12, 139, 124));
     private static StackPanel Stack(double gap) => new() { Spacing = gap };

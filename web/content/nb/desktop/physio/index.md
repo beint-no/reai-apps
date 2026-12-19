@@ -20,6 +20,10 @@ Det er målet til Nora i det første eksempelet. Åpne den fjerde timen og samme
 
 [Prøv eksempelet steg for steg](/docs/physio/). Appen har engelske menyer. Du kan skrive på norsk.
 
+## Prøv tilgangslogg og sikkerhetskopi
+
+Velg **Private practice** for å teste en tom, kryptert journal for én behandler. Registrer en fiktiv pasient, signer et notat og legg til en rettelse. Du kan se hvem som har åpnet journalen, behandle en forespørsel om innsyn og gjenopprette en sikkerhetskopi på en annen maskin. [Se hvordan du tester med oppdiktede data](/docs/physio/).
+
 ## Hva koster det?
 
 Du trenger verken abonnement eller ReAI-konto. Koden er åpen under MIT-lisensen. Du kan lese og endre den selv, og ta med deg eksempelnotatene i en JSON-fil. Månedsoversikten kan lagres som CSV uten navn eller journaltekst.
