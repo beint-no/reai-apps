@@ -15,10 +15,10 @@ struct Product: Decodable, Sendable {
 struct ReAIPage<T: Decodable & Sendable>: Decodable, Sendable { let items: [T]; let hasNext: Bool }
 struct Variant: Decodable, Sendable {
     let variantId: Int; let productVariantId: UUID; let sku: String; let barcode: String?; let countryOfOriginCode: String?
-    let sellingPrice: Decimal; let options: [String: String]
+    let sellingPrice: Decimal?; let options: [String: String]
 }
 struct CatalogItem: Identifiable, Sendable {
-    let id: Int; let variantUUID: UUID; let title: String; let sku: String; let barcode: String; let origin: String; let details: String; let price: Decimal; let vatCode: String?
+    let id: Int; let variantUUID: UUID; let title: String; let sku: String; let barcode: String; let origin: String; let details: String; let price: Decimal?; let vatCode: String?
     init(product: Product, variant: Variant) {
         id = variant.variantId; variantUUID = variant.productVariantId; title = product.title; sku = variant.sku; barcode = variant.barcode ?? ""
         origin = variant.countryOfOriginCode ?? ""
