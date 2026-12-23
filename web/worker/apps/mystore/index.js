@@ -539,7 +539,7 @@ export async function handle(request, env) {
       const found = /** @type {{ items?: ReAIProduct[] }} */ (await reaiRequest(env, '/api/products', { ...auth, query: { query: sku, pageSize: '50' } }));
       const same = (found.items ?? []).find((x) => (x.variants ?? []).some((v) => (v.sku ?? '').trim().toLowerCase() === sku.toLowerCase()));
       if (same) return htmlResponse(html`<tr><td class="mono">${sku}</td><td><strong>${title}</strong></td><td class="num">${formatMinor(Math.round(price * 100))} NOK</td><td>${reaiBadge({ text: `In ReAI #${same.id}`, tone: 'neutral' })}</td><td><span class="muted-note">Synced</span></td></tr>`);
-      const created = /** @type {{ id: number }} */ (await reaiRequest(env, '/api/products', { ...auth, method: 'POST', body: { title, stockItem: true, variants: [{ sku, sellingPrice: Math.max(0, Number(price.toFixed(2))) }] } }));
+      const created = /** @type {{ id: number }} */ (await reaiRequest(env, '/api/products', { ...auth, method: 'POST', body: { title, stockItem: true, variants: [{ sku, sellingPrice: Math.max(0, Number(price.toFixed(2))) || undefined }] } }));
       return htmlResponse(html`<tr><td class="mono">${sku}</td><td><strong>${title}</strong></td><td class="num">${formatMinor(Math.round(price * 100))} NOK</td><td>${reaiBadge({ text: `Created #${created.id}`, tone: 'success' })}</td><td><span class="muted-note">Synced</span></td></tr>`);
     }
 

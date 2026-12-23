@@ -390,7 +390,7 @@ export async function handle(request, env) {
       const created = /** @type {{ id: number }} */ (await reaiRequest(env, '/api/products', {
         ...auth,
         method: 'POST',
-        body: { title: p.title.slice(0, 255), stockItem: true, vatCode: invoiceVatCode(codes, Number(p.vatRate)), variants: [{ sku: p.sku.slice(0, 100), sellingPrice: Math.max(0, Number(Number(p.price).toFixed(2))) }] },
+        body: { title: p.title.slice(0, 255), stockItem: true, vatCode: invoiceVatCode(codes, Number(p.vatRate)), variants: [{ sku: p.sku.slice(0, 100), sellingPrice: Math.max(0, Number(Number(p.price).toFixed(2))) || undefined }] },
       }));
       return htmlResponse(html`<tr><td class="mono">${p.sku}</td><td><strong>${p.title}</strong></td><td class="num">${formatMinor(Math.round(Number(p.price) * 100))}</td><td>${p.vatRate}%</td><td>${reaiBadge({ text: `Created #${created.id}`, tone: 'success' })}</td><td><span class="muted-note">Synced</span></td></tr>`);
     }

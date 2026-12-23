@@ -430,7 +430,7 @@ export async function handle(request, env) {
       const created = /** @type {{ id: number }} */ (
         await reaiRequest(env, '/api/products', {
           token: session.accessToken, tenantId: session.tenantId, method: 'POST',
-          body: { title: name, stockItem: true, variants: [{ sku, sellingPrice: price >= 0 ? price : 0, ...(cost > 0 ? { costPrice: cost } : {}), ...(barcode ? { barcode } : {}) }] },
+          body: { title: name, stockItem: true, variants: [{ sku, sellingPrice: price > 0 ? price : undefined, ...(cost > 0 ? { costPrice: cost } : {}), ...(barcode ? { barcode } : {}) }] },
         })
       );
       return htmlResponse(html`<tr><td class="mono">${sku}</td><td><strong>${name}</strong></td><td class="num">—</td><td class="num">${formatMinor(Math.round(price * 100))}</td><td>${reaiBadge({ text: `Created #${created.id}`, tone: 'success' })}</td><td><span class="muted-note">Synced</span></td></tr>`);

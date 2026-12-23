@@ -183,7 +183,7 @@ export async function handle(request, env) {
       if (dup) {
         return htmlResponse(html`<tr><td class="mono">${sku}</td><td><strong>${name}</strong></td><td class="num"></td><td class="num"></td><td class="num"></td><td>${reaiBadge({ text: 'Already in ReAI', tone: 'neutral' })}</td><td><a href="${dup.webUrl}" target="_blank" rel="noopener">Product #${dup.id}</a></td></tr>`);
       }
-      const variant = /** @type {Record<string, unknown>} */ ({ sku, sellingPrice: Math.max(0, num(p.salesPrice)), costPrice: Math.max(0, num(p.costPrice)) });
+      const variant = /** @type {Record<string, unknown>} */ ({ sku, sellingPrice: Math.max(0, num(p.salesPrice)) || undefined, costPrice: Math.max(0, num(p.costPrice)) });
       if (p.barcode) variant.barcode = String(p.barcode);
       const created = /** @type {{ id: number, webUrl: string }} */ (await reaiRequest(env, '/api/products', { token: session.accessToken, tenantId: session.tenantId, method: 'POST', body: { title: name, stockItem: true, variants: [variant] } }));
       return htmlResponse(html`<tr><td class="mono">${sku}</td><td><strong>${name}</strong></td><td class="num">${formatMinor(Math.round(num(p.salesPrice) * 100))}</td><td class="num">${formatMinor(Math.round(num(p.costPrice) * 100))}</td><td class="num">${num(p.stock)}</td><td>${reaiBadge({ text: `Created #${created.id}`, tone: 'success' })}</td><td><a href="${created.webUrl}" target="_blank" rel="noopener">Open in ReAI</a></td></tr>`);
