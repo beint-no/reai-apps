@@ -72,8 +72,8 @@ jobs:
           path: web/public
       - name: Install pinned sky
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sky" https://github.com/beint-no/sky/releases/download/v1.1.0/sky-linux-amd64
-          echo "bbe72cbac41aaea0db7c2bb60570f343ee015ac4a0039018a456a2550b14457d  $RUNNER_TEMP/sky" | sha256sum --check
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sky" https://github.com/beint-no/sky/releases/download/v1.3.0/sky-linux-amd64
+          echo "49c9352e1d18f350d6e1919a6ea4917c5ba9f39af1686ae09f63a2efe2dd6a1e  $RUNNER_TEMP/sky" | sha256sum --check
           chmod +x "$RUNNER_TEMP/sky"
       - name: Deploy Worker and assets
         working-directory: web
