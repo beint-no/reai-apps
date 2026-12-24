@@ -25,17 +25,18 @@ jobs:
         with:
           python-version: '3.15'
           check-latest: true
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: stable
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.1'
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm install --global npm@12.2.3
-      - name: Install lyn
-        run: go install github.com/beint-no/lyn/cmd/lyn@latest
+      - name: Install pinned lyn
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lyn" https://github.com/beint-no/lyn/releases/download/v1.22.1/lyn-linux-amd64
+          echo "bf28038314645d6df34f558713aa53fa4a994483e20964a5c3a9307e6b6e0c80  $RUNNER_TEMP/lyn" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/lyn"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Install dev type-checking tools
         working-directory: web
         run: npm ci
@@ -72,8 +73,8 @@ jobs:
           path: web/public
       - name: Install pinned sky
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sky" https://github.com/beint-no/sky/releases/download/v1.3.0/sky-linux-amd64
-          echo "49c9352e1d18f350d6e1919a6ea4917c5ba9f39af1686ae09f63a2efe2dd6a1e  $RUNNER_TEMP/sky" | sha256sum --check
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sky" https://github.com/beint-no/sky/releases/download/v1.4.0/sky-linux-amd64
+          echo "5b6a4023d01c475ef82aa3a0038bd96542c9deba895870ef7080db5a3fb901b3  $RUNNER_TEMP/sky" | sha256sum --check
           chmod +x "$RUNNER_TEMP/sky"
       - name: Deploy Worker and assets
         working-directory: web
