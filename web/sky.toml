@@ -1,0 +1,33 @@
+name = "apps-reai-no"
+main = "worker.js"
+compatibility_date = "2026-12-16"
+workers_dev = false
+preview_urls = false
+domains = ["apps.reai.no"]
+secrets.required = ["SESSION_SECRET"]
+observability.enabled = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "404-page"
+run_worker_first = ["/app/*"]
+
+[vars]
+REAI_ORIGIN = "https://app.reai.no"
+
+[[durable_objects.bindings]]
+name = "SVENN_TIMESHEET_WRITE"
+class_name = "SvennTimesheetWrite"
+
+[[durable_objects.bindings]]
+name = "ONGOING_WMS_SYNC"
+class_name = "OngoingWmsSync"
+
+[exports.SvennTimesheetWrite]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.OngoingWmsSync]
+type = "durable-object"
+storage = "sqlite"
