@@ -50,7 +50,7 @@ The Web platform workflow verifies pull requests offline. A push to main touchin
 openssl rand -hex 32 | sky secret put SESSION_SECRET --name apps-reai-no
 ```
 
-`cf dev` serves the Worker under the `apps.reai.no` route host, so pass a throwaway secret as above (the Worker only generates one itself when the request URL is `localhost` or `127.0.0.1`). Any other host fails closed if `SESSION_SECRET` is unset.
+The Worker generates a throwaway secret itself only when the request URL is `localhost` or `127.0.0.1`. Any other host fails closed if `SESSION_SECRET` is unset.
 
 ## Languages and front page
 
