@@ -21,7 +21,7 @@ npm --prefix web ci
 tools/web/build.py --offline
 
 # Local preview (static catalog + Worker SSR/HTMX apps) with a throwaway session secret
-(cd web && SESSION_SECRET=$(openssl rand -hex 32) npx wrangler dev -c sky.toml)
+(cd web && SESSION_SECRET=$(openssl rand -hex 32) wrangler dev -c sky.toml)
 
 # Deploy to apps.reai.no with sky, `go install github.com/beint-no/sky/cmd/sky@latest` (requires CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and SESSION_SECRET set on the Worker)
 tools/web/deploy.py
