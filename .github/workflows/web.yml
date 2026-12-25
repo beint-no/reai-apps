@@ -33,8 +33,8 @@ jobs:
       - run: npm install --global npm@12.2.3
       - name: Install pinned lyn
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lyn" https://github.com/beint-no/lyn/releases/download/v1.22.2/lyn-linux-amd64
-          echo "817a7a608b77f969a282e4a79484521dcd6f679acae8d960a75cbee7ef5fbd62  $RUNNER_TEMP/lyn" | sha256sum --check
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lyn" https://github.com/beint-no/lyn/releases/download/v1.22.3/lyn-linux-amd64
+          echo "e8a33d2c6f3cd7c3c7ed2d4d28ccd4779973d473bd85cdde5ce11e9eeecb6ed5  $RUNNER_TEMP/lyn" | sha256sum --check
           chmod +x "$RUNNER_TEMP/lyn"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Install dev type-checking tools
