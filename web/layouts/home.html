@@ -12,6 +12,40 @@
     </div>
   </section>
 
+  <section id="featured" class="section wrap" aria-labelledby="featured-heading">
+    <div class="section-head">
+      <h2 id="featured-heading">{{ T "featured_heading" }}</h2>
+      <p>{{ T "featured_intro" }}</p>
+    </div>
+    <div class="featured-grid">
+      {{ range site.Data.featured }}
+        {{ $p := site.GetPage .page }}
+        {{ if $p }}
+          <article class="app-card featured-card">
+            <div class="card-badges">
+              {{ if $p.Params.webAppUrl }}<span class="badge accent">{{ T "web_badge" }}</span>{{ end }}
+              {{ if and $p.Params.appId $p.Params.windowsAppId }}
+                <span class="badge">{{ T "desktop_badge" }}</span>
+              {{ else if $p.Params.appId }}
+                <span class="badge">{{ T "featured_mac_badge" }}</span>
+              {{ end }}
+            </div>
+            <h3><a href="{{ $p.RelPermalink }}">{{ $p.Title }}</a></h3>
+            <p>{{ $p.Summary }}</p>
+            <div class="card-actions">
+              {{ with $p.Params.webAppUrl }}
+                <a class="text-link" href="{{ . }}">{{ if $p.Params.tool }}{{ T "open_tool" }}{{ else }}{{ T "open_web_app" }}{{ end }} →</a>
+                <a class="text-link muted-link" href="{{ $p.RelPermalink }}">{{ T "learn_more" }}</a>
+              {{ else }}
+                <a class="text-link" href="{{ $p.RelPermalink }}">{{ T "learn_more" }} →</a>
+              {{ end }}
+            </div>
+          </article>
+        {{ end }}
+      {{ end }}
+    </div>
+  </section>
+
   <section class="section wrap" aria-labelledby="popular-heading">
     <div class="section-head">
       <h2 id="popular-heading">{{ T "popular_heading" }}</h2>
