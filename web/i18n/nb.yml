@@ -38,6 +38,9 @@ footer_issues: Feilmeldinger
 not_found_heading: Siden ble ikke funnet
 not_found_body: Siden du ba om finnes ikke på apps.reai.no.
 back_home: Tilbake til ReAI Apps
+featured_heading: Utvalgte apper
+featured_intro: De viktigste appene vi vedlikeholder mest aktivt — for frakt, betalingsterminal, prislapper, lager og SkatteFUNN-rapportering.
+featured_mac_badge: Mac
 popular_heading: Mest brukte systemer per bransje
 popular_intro: Et utvalg av systemene norske bedrifter bruker mest. Hele katalogen finner du under.
 switch_heading: Bytte regnskapssystem?

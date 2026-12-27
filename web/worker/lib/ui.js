@@ -133,6 +133,7 @@ const APP_LINKS = [
   ['/app/pipedrive/', 'Pipedrive CRM'],
   ['/app/toggl/', 'Toggl Track'],
   ['/app/dmp/', 'DMP pharmacy reporting'],
+  ['/app/skattefunn/', 'SkatteFUNN reporting'],
   ['/app/clockify/', 'Clockify'],
   ['/app/harvest/', 'Harvest'],
   ['/app/tidsbanken/', 'Tidsbanken'],
@@ -213,7 +214,7 @@ const APP_LINKS = [
 
 /**
  * Full HTML document shell for server-rendered HTMX 4 web apps under /app/*.
- * @param {{ title: string, description: string, activePath: string, body: import('./html.js').HtmlValue }} props
+ * @param {{ title: string, description: string, activePath: string, body: import('./html.js').HtmlValue, extraStyles?: string[] }} props
  * @returns {import('./html.js').SafeHtml}
  */
 export function appShell(props) {
@@ -228,6 +229,7 @@ export function appShell(props) {
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/app/shared/tokens.css">
   <link rel="stylesheet" href="/app/shared/app.css">
+  ${(props.extraStyles ?? []).map((href) => html`<link rel="stylesheet" href="${href}">`)}
   <script src="/app/shared/vendor/htmx-4.0.2.min.js" defer></script>
   <script type="module" src="/app/shared/ui.js"></script>
 </head>

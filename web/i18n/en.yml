@@ -38,6 +38,9 @@ footer_issues: Issues
 not_found_heading: Page not found
 not_found_body: The page you requested does not exist on apps.reai.no.
 back_home: Back to ReAI Apps
+featured_heading: Featured apps
+featured_intro: The core apps we maintain most actively — for shipping labels, payment terminals, price tags, warehouse sync and SkatteFUNN reporting.
+featured_mac_badge: Mac
 popular_heading: Most used systems by industry
 popular_intro: A selection of the systems Norwegian businesses use most. The full catalog is below.
 switch_heading: Switching accounting system?

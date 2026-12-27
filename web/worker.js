@@ -85,6 +85,7 @@ import { handle as app_severa } from './worker/apps/severa/index.js';
 import { handle as app_sharefox } from './worker/apps/sharefox/index.js';
 import { handle as app_shopware } from './worker/apps/shopware/index.js';
 import { handle as app_sitoo } from './worker/apps/sitoo/index.js';
+import { handle as app_skattefunn } from './worker/apps/skattefunn/index.js';
 import { handle as app_smartdok } from './worker/apps/smartdok/index.js';
 import { handle as app_speedycraft } from './worker/apps/speedycraft/index.js';
 import { handle as app_spense } from './worker/apps/spense/index.js';
@@ -203,6 +204,7 @@ const ROUTES = {
   'sharefox': app_sharefox,
   'shopware': app_shopware,
   'sitoo': app_sitoo,
+  'skattefunn': app_skattefunn,
   'smartdok': app_smartdok,
   'speedycraft': app_speedycraft,
   'spense': app_spense,

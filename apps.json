@@ -249,6 +249,13 @@
     "path": "web/worker/apps/dmp/",
     "route": "/app/dmp/"
   },
+  "skattefunn-web": {
+    "name": "ReAI SkatteFUNN Reporting",
+    "platform": "web",
+    "industry": "operations",
+    "path": "web/worker/apps/skattefunn/",
+    "route": "/app/skattefunn/"
+  },
   "clockify-web": {
     "name": "ReAI Clockify Sync",
     "platform": "web",
