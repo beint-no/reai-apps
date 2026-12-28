@@ -599,7 +599,17 @@ function editor() {
             business &&
             blocks[1]?.querySelector('h2')?.textContent ===
               t('Kunde og virksomhet', 'Customer and installer') &&
-            ['risk', 'inspection', 'declaration', 'circuits', 'low-risk', 'cable', 'film'].includes(source.type)
+            [
+              'risk',
+              'inspection',
+              'declaration',
+              'circuits',
+              'low-risk',
+              'cable',
+              'film',
+              'risk-assessment',
+              'pre-execution-risk',
+            ].includes(source.type)
           ) {
             populate([[[...p.slice(0, 5), today()]], [business]]);
           } else populate([[[...p.slice(0, 5), today()]]]);

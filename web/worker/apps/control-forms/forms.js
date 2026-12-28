@@ -185,6 +185,17 @@ lv('schedule', 'Low-voltage circuit schedule', board, circuits);
 lv('survey', 'Low-voltage survey and risk assessment', site, board, risk);
 lv('lv-declaration', 'Low-voltage declaration of conformity', board, conformity);
 lv('verification', 'Verification · NEK 400-6-6.4', board, inspection, test, action);
+lv('risk-assessment', 'Electrical risk assessment', site, risk);
+lv(
+  'pre-execution-risk',
+  'Pre-execution risk checklist',
+  section(
+    'Before execution',
+    'Work task|Assigned personnel|Person in charge|Permits and isolation|Stop criteria',
+  ),
+  risk,
+  action,
+);
 const safety = category('Electrical inspections');
 safety(
   'periodic',

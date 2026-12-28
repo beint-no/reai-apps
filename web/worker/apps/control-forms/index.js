@@ -137,7 +137,17 @@ export async function handle(request) {
         )}
         <div id="extras">
           ${
-            ['risk', 'inspection', 'circuits', 'low-risk', 'declaration', 'cable', 'film'].includes(id) &&
+            [
+              'risk',
+              'inspection',
+              'circuits',
+              'low-risk',
+              'declaration',
+              'cable',
+              'film',
+              'risk-assessment',
+              'pre-execution-risk',
+            ].includes(id) &&
             html`<details class="supplement">
               <summary>
                 ${t('Kundeadresse, kontaktperson og overlevering', 'Customer address, contact and handover')}
@@ -198,7 +208,7 @@ export async function handle(request) {
           <link rel="icon" href="/favicon.svg" />
           <link rel="stylesheet" href="/app/shared/tokens.css" />
           <link rel="stylesheet" href="/app/shared/control-forms/style.css?v=5" />
-          <script type="module" src="/app/shared/control-forms/workspace.js?v=5"></script>
+          <script type="module" src="/app/shared/control-forms/workspace.js?v=6"></script>
         </head>
         <body>
           <dialog id="confirm-action">

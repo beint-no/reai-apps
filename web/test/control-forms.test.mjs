@@ -6,8 +6,8 @@ import { pdf } from '../apps/shared/control-forms/report.js';
 
 const get = (suffix) => handle(new Request('https://apps.reai.no/app/control-forms/' + suffix));
 
-test('All 40 forms open independently and the six essentials have a dedicated view', async () => {
-  assert.equal(new Set(forms.map((f) => f.id)).size, 40);
+test('All 42 forms open independently and the six essentials have a dedicated view', async () => {
+  assert.equal(new Set(forms.map((f) => f.id)).size, 42);
   const essentials = await (await get('?group=electrician-essentials')).text();
   assert.equal(essentials.match(/class="sheet"/g).length, 6);
   for (const form of forms) {
@@ -97,4 +97,24 @@ test('Preview is optional and all pages have a consistent count and a single sig
   for (let i = 1; i <= count; i++) assert.ok(file.includes('(' + i + ' / ' + count + ')'));
   assert.equal(file.match(/Underskrift av ansvarlig person/g).length, 1);
   assert.doesNotMatch(file, /NHO|Tripletex/);
+});
+
+test('Electrical risk assessment and pre-execution risk checklist render checklists in both languages', async () => {
+  for (const [id, nbTitle, enTitle, checkCount] of [
+    ['risk-assessment', 'Risikovurdering', 'Electrical risk assessment', 9],
+    ['pre-execution-risk', 'Sjekkliste risikovurdering før utførelse', 'Pre-execution risk checklist', 12],
+  ]) {
+    const form = forms.find((f) => f.id === id);
+    assert.ok(form, id);
+    const nbBlocks = sections(form, true);
+    const enBlocks = sections(form, false);
+    assert.equal(nbBlocks.find((b) => b.check)?.fields.length, checkCount);
+    assert.equal(enBlocks.find((b) => b.check)?.fields.length, checkCount);
+    const nbPage = await (await get(id + '/')).text();
+    const enPage = await (await get(id + '/?lang=en')).text();
+    assert.match(nbPage, new RegExp(nbTitle));
+    assert.match(enPage, new RegExp(enTitle));
+    assert.match(nbPage, /Kunde og virksomhet/);
+    assert.match(enPage, /Customer and installer/);
+  }
 });
