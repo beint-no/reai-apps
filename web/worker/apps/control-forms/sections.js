@@ -26,16 +26,30 @@ export function sections(sheet, no) {
   );
   const { id } = sheet;
   const residential = ['risk', 'inspection', 'declaration', 'low-risk'].includes(id);
-  if (residential || ['circuits', 'cable', 'film'].includes(id)) {
+  if (residential || ['circuits', 'cable', 'film', 'risk-assessment', 'pre-execution-risk'].includes(id)) {
     add(
       'Kunde og virksomhet/Customer and installer',
       'Kundens e-post/Customer email|Kundens telefon/Customer phone|Virksomhetens adresse/Business address|Organisasjonsnummer/Business number|Faglig ansvarlig/Professional supervisor|Virksomhetens e-post/Company email',
     );
   }
-  if (residential) {
+  if (residential || id === 'risk-assessment') {
     add(
       'Oppdrag/Assignment',
       'Omfang (prosjektering, utførelse)/Scope (design, installation)|Arbeidstype/Work type|Beskrivelse av arbeidet/Work description|Boligtype/Dwelling type|Matrikkel/Property reference|Boligmappa-nummer/Boligmappa ID|Målepunkt-ID/Metering point ID|Påbegynt/Start date|Ferdigstilt/Completion date|Forskrift/Regulation|Norm og utgave/Standard and edition',
+    );
+  }
+  if (id === 'risk-assessment') {
+    add(
+      'Sjekkliste for risikovurdering/Risk checklist',
+      'Er normgrunnlag og forskriftskrav avklart?/Are standards and regulatory requirements clarified?|Er tiltenkt bruk og brukergrupper vurdert?/Are intended use and user groups assessed?|Er eksisterende anlegg og kapasitet vurdert?/Are existing installation and capacity reviewed?|Er ytre påvirkninger og miljøforhold vurdert?/Are external influences and environment reviewed?|Er jording, utjevning og vern samordnet?/Are earthing, bonding and protection coordinated?|Er brann-, varme- og berøringsfare vurdert?/Are fire, thermal and shock hazards assessed?|Er spesielle rom, soner eller anleggsdeler vurdert?/Are special rooms, zones or areas assessed?|Er grensesnitt mot andre fag avklart?/Are interfaces with other trades coordinated?|Er tiltak, restrisiko og forutsetninger gjennomgått med kunde?/Are measures, residual risk and assumptions reviewed with customer?',
+      'check',
+    );
+  }
+  if (id === 'pre-execution-risk') {
+    add(
+      'Sjekkliste før utførelse/Pre-execution checklist',
+      'Er prosjekteringsgrunnlag og dokumentasjon tilgjengelig?/Is design documentation available?|Er melding til nettselskap eller anleggseier avklart?/Is network operator or owner notification clarified?|Har utførende personell nødvendig kompetanse (FEK og FSE)?/Does personnel hold required qualifications?|Kan arbeidet utføres spenningsløst (FSE)?/Can the work be carried out de-energised?|Er frakobling, sikring mot innkobling og spenningsprøving planlagt?/Are isolation, lock-out and voltage testing planned?|Kreves godkjenning og tiltak for arbeid under spenning (AUS)?/Are live-work authorisation and safeguards required?|Er personlig verneutstyr (PVU) og isolert verktøy kontrollert?/Are PPE and insulated tools inspected?|Er måleinstrumenter kalibrert og kontrollert?/Are test instruments calibrated and checked?|Er skjulte kabler, rør og eksisterende kurser kartlagt?/Are concealed cables, pipes and circuits located?|Er arbeid i høyden, varme arbeider eller trange rom vurdert?/Are work at height, hot work or confined spaces assessed?|Er arbeidsområdet sikret mot uvedkommende og andre fag?/Is the work area secured against others?|Er førstehjelp, beredskap og stopp-kriterier gjennomgått?/Are first aid, emergency plans and stop criteria reviewed?',
+      'check',
     );
   }
   if (id === 'risk' || id === 'low-risk') {

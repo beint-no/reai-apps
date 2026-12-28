@@ -1,8 +1,8 @@
 ---
 title: Control forms
 seoTitle: Electrical, plumbing and safety control forms | ReAI
-description: Explore 40 forms for electrical work, plumbing and safety. Fill them out in your browser and download an editable PDF.
-summary: Use 40 forms for electrical work, plumbing, safety and other trades. Fill them out and download a PDF.
+description: Explore 42 forms for electrical work, plumbing and safety. Fill them out in your browser and download an editable PDF.
+summary: Use 42 forms for electrical work, plumbing, safety and other trades. Fill them out and download a PDF.
 industry: trades
 tool: true
 webAppUrl: /app/control-forms/?lang=en

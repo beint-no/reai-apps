@@ -1,8 +1,8 @@
 ---
 title: Kontrollskjemaer
 seoTitle: Kontrollskjemaer for elektro, VVS og HMS | ReAI
-description: Velg blant 40 kontrollskjemaer for blant annet elektro, VVS og HMS. Fyll ut i nettleseren og last ned en redigerbar PDF.
-summary: Bruk 40 skjemaer for elektro, VVS, HMS og andre fag. Fyll ut i nettleseren og last ned PDF.
+description: Velg blant 42 kontrollskjemaer for blant annet elektro, VVS og HMS. Fyll ut i nettleseren og last ned en redigerbar PDF.
+summary: Bruk 42 skjemaer for elektro, VVS, HMS og andre fag. Fyll ut i nettleseren og last ned PDF.
 industry: trades
 tool: true
 webAppUrl: /app/control-forms/
