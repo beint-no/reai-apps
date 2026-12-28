@@ -1,20 +1,20 @@
 ---
 title: Integrasjon mellom Vipps og regnskap
 seoTitle: "Integrasjon mellom Vipps og ReAI: avstemming av utbetalinger"
-description: Avstem Vipps-utbetalinger mot bank i ReAI helt gratis. Komplett guide til hvordan brutto salg, Vipps-gebyrer og netto utbetalinger bokføres riktig.
-summary: Match utbetalinger fra Vipps mot banktransaksjoner i ReAI, last ned avstemmingsrapport i CSV og bokfør hver utbetaling som bilag.
+description: Avstem Vipps-utbetalinger mot bank i ReAI helt gratis via ReAIs offisielle regnskapspartner-integrasjon. Virker for både Vippsnummer og ePayment.
+summary: Match utbetalinger fra Vipps mot banktransaksjoner i ReAI, last ned avstemmingsrapport i CSV og bokfør hver utbetaling som bilag – helt uten API-nøkler.
 industry: payments
 webAppUrl: /app/vipps/
 sourcePath: web/worker/apps/vipps/
 highlights:
-  - "Henter planlagte utbetalinger fra Vipps Report API for én måned"
-  - "Matcher utbetalingene mot uavstemte banktransaksjoner i ReAI (±8 dager)"
-  - "Bokfører hver utbetaling som bilag til kontroll, med sperre mot dobbel føring"
+  - "Offisiell regnskapspartner hos Vipps MobilePay – ingen API-nøkler å kopiere"
+  - "Virker for både ePayment/Recurring og salgssteder med Vipps-nummer"
+  - "Matcher utbetalinger mot uavstemte banktransaksjoner i ReAI (±8 dager) og bokfører bilag til kontroll"
 ---
 
 ## Hvordan Vipps fungerer i regnskapet
 
-Vipps MobilePay utbetaler ofte nettobeløpet etter gebyrer, eller samler flere dagers salg i én utbetaling. Integrasjonen henter de planlagte utbetalingene for én måned fra Report API og matcher dem mot uavstemte banktransaksjoner i ReAI på beløp, dato og referanse.
+Vipps MobilePay utbetaler ofte nettobeløpet etter gebyrer, eller samler flere dagers salg i én utbetaling. Integrasjonen henter de planlagte utbetalingene for én måned fra Report API via ReAIs tilgang som regnskapspartner og matcher dem mot uavstemte banktransaksjoner i ReAI på beløp, dato og referanse.
 
 | Postering | Typisk konto | Hva som kontrolleres |
 | --- | --- | --- |
@@ -38,8 +38,8 @@ Gebyrene fra Vipps er en finansiell tjeneste uten MVA og får MVA-kode `0`. Geby
 
 ## Slik kommer du i gang
 
-1. Logg inn på **portal.vippsmobilepay.com**, velg **For developers** og miljøet **Production**. Klikk **Show keys** på salgsstedet og kopier *client_id*, *client_secret*, en *Ocp-Apim-Subscription-Key* og MSN.
-2. Klikk **Åpne integrasjon**, koble til ReAI og velg bankkonto og måned.
-3. Kontroller treffene og last ned CSV-rapporten som vedlegg til månedsavslutningen.
+1. Logg inn på **portal.vippsmobilepay.com**, klikk **Rapporter** i sidemenyen og velg fanen **Regnskapspartnere**. Klikk **Rediger partnertilgang** og gi **ReAI** tilgang til salgsstedene du vil avstemme.
+2. Klikk **Åpne integrasjon**, koble til ReAI og velg selskap. Godkjente Vipps-salgssteder og tilhørende bankkonto lastes inn automatisk.
+3. Velg måned, klikk **Review Vipps payouts**, kontroller treffene og last ned CSV-rapporten eller bokfør bilag til kontroll.
 
-Nøklene brukes bare til denne ene forespørselen og lagres aldri. Report API virker med vanlige nøkler for ePayment og Recurring. Salgssteder med Vipps-nummer kan ikke bruke Report API direkte.
+Du trenger ikke kopiere eller dele API-nøkler. Integrasjonen støtter både ePayment/Recurring og salgssteder med Vipps-nummer, og et salgssted kan ha flere regnskapspartnere samtidig. ReAI viser bare Vipps-oppgjør som tilhører det tilkoblede selskapets organisasjonsnummer.

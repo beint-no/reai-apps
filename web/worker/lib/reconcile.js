@@ -113,14 +113,14 @@ export function matchPayouts(payouts, bankTransactions) {
  * Fetches active banks for the current session company matching its currency.
  * @param {import('./types.d.ts').Env} env
  * @param {import('./types.d.ts').SessionData} session
- * @returns {Promise<Array<{ id: number, displayName: string, currencyCode: string, ledgerAccountNumber: string }>>}
+ * @returns {Promise<Array<{ id: number, displayName: string, bban?: string, currencyCode: string, ledgerAccountNumber: string }>>}
  */
 export async function loadActiveBanks(env, session) {
   const company = session.tenants.find((t) => t.id === session.tenantId);
   if (!company) {
     return [];
   }
-  const all = /** @type {Array<{ id: number, displayName: string, currencyCode: string, ledgerAccountNumber: string, archived: boolean }>} */ (
+  const all = /** @type {Array<{ id: number, displayName: string, bban?: string, currencyCode: string, ledgerAccountNumber: string, archived: boolean }>} */ (
     await reaiRequest(env, '/api/company-banks', {
       token: session.accessToken,
       tenantId: company.id,
