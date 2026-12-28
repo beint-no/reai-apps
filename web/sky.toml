@@ -4,7 +4,7 @@ compatibility_date = "2026-12-16"
 workers_dev = false
 preview_urls = false
 domains = ["apps.reai.no"]
-secrets.required = ["SESSION_SECRET"]
+secrets.required = ["SESSION_SECRET", "VIPPS_ACCOUNTING_CLIENT_ID", "VIPPS_ACCOUNTING_CLIENT_SECRET"]
 observability.enabled = true
 
 [assets]

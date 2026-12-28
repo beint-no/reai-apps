@@ -1,20 +1,20 @@
 ---
 title: "Vipps & Accounting Integration"
 seoTitle: "Vipps Accounting Integration for ReAI: Payout Reconciliation"
-description: Reconcile Vipps MobilePay payouts against your ReAI bank feed for free. Learn how gross sales, fees and net settlements should be booked in Norway.
-summary: Match Vipps MobilePay scheduled payouts with pending ReAI bank transactions, export an audit CSV and book each payout as a voucher.
+description: Reconcile Vipps MobilePay payouts against your ReAI bank feed for free using ReAI's official accounting partner integration. Works with both Vippsnummer and ePayment.
+summary: Match Vipps MobilePay scheduled payouts with pending ReAI bank transactions, export an audit CSV and book each payout as a voucher — no API keys to copy.
 industry: payments
 webAppUrl: /app/vipps/
 sourcePath: web/worker/apps/vipps/
 highlights:
-  - "Reads Vipps Report API v2 scheduled payouts directly by month"
-  - "Matches payouts against pending ReAI bank transactions within an 8-day settlement window"
-  - "Books each payout as a review voucher, with a duplicate check"
+  - "Official Vipps MobilePay accounting partner integration — no API keys to copy"
+  - "Works for both ePayment/Recurring and Vippsnummer sales units"
+  - "Matches payouts against pending ReAI bank transactions within an 8-day window and books review vouchers"
 ---
 
 ## How Vipps fits into your accounting
 
-Vipps MobilePay often pays out the net amount after fees, or groups several days of sales into one payout. The integration fetches the scheduled payouts for one month from the Report API and matches them against pending ReAI bank transactions by amount, date and reference.
+Vipps MobilePay often pays out the net amount after fees, or groups several days of sales into one payout. The integration fetches the scheduled payouts for one month from the Report API using ReAI's accounting partner access and matches them against pending ReAI bank transactions by amount, date and reference.
 
 | Posting | Typical account | What to check |
 | --- | --- | --- |
@@ -38,8 +38,8 @@ Vipps fees are a financial service without VAT and get VAT code `0`. Fees invoic
 
 ## Setup
 
-1. Sign in at **portal.vippsmobilepay.com**, choose **For developers** and the **Production** environment. Click **Show keys** on the sales unit and copy *client_id*, *client_secret*, one *Ocp-Apim-Subscription-Key* and the MSN.
-2. Click **Open integration**, connect ReAI and choose the bank account and month.
-3. Check the matches and download the CSV report for your month end documentation.
+1. Sign in at **portal.vippsmobilepay.com**, click **Reports** in the sidebar and open the **Accounting partners** tab. Click **Edit partner access** and grant **ReAI** access to the sales unit(s) you want to reconcile.
+2. Click **Open integration**, connect to ReAI and choose your company. Your authorized Vipps sales units and matching bank account load automatically.
+3. Choose the month, click **Review Vipps payouts**, check the matches and download the CSV report or book review vouchers.
 
-The keys are used only for that request and are never stored. The Report API works with standard ePayment and Recurring keys. Sales units with a Vipps number cannot use the Report API directly.
+No Vipps API keys need to be copied or shared. Both ePayment/Recurring and Vippsnummer sales units are supported, and a sales unit can have multiple accounting partners at the same time. ReAI only displays Vipps ledgers belonging to the connected company's organization number.

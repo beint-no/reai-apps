@@ -42,15 +42,15 @@ against it directly. Use the `query` option for ReAI parameters; values that rep
 
 The Web platform workflow verifies pull requests offline. A push to main touching `web/`, `tools/web/`, `apps.json` or the workflow itself builds the catalog with published releases, runs the checks and deploys that commit and its verified assets. The `web-production` GitHub environment accepts only the main branch and supplies `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the deployment step. The token has Editor access to the individual `apps-reai-no` Worker. The Worker is configured in `web/sky.toml` and deployed with [sky](https://github.com/beint-no/sky), pinned with its checksum in the workflow, so Worker code, assets and Durable Objects ship together. CI passes `--skip-routes`, which keeps the existing custom domain without zone access. Operators can apply domain changes with the local deployment command and zone access.
 
-## Production secret
+## Production secrets
 
-`SESSION_SECRET` is listed in `secrets.required` in `web/sky.toml`, so a deploy fails if the Worker does not have it. To set or rotate it, pass the value on stdin:
+`SESSION_SECRET`, `VIPPS_ACCOUNTING_CLIENT_ID` and `VIPPS_ACCOUNTING_CLIENT_SECRET` are listed in `secrets.required` in `web/sky.toml`, so a deploy fails if the Worker does not have them. To set or rotate one, pass the value on stdin:
 
 ```sh
 openssl rand -hex 32 | sky secret put SESSION_SECRET --name apps-reai-no
 ```
 
-The Worker generates a throwaway secret itself only when the request URL is `localhost` or `127.0.0.1`. Any other host fails closed if `SESSION_SECRET` is unset.
+The Worker generates a throwaway `SESSION_SECRET` itself only when the request URL is `localhost` or `127.0.0.1`. Any other host fails closed if `SESSION_SECRET` is unset. `VIPPS_ACCOUNTING_CLIENT_ID` and `VIPPS_ACCOUNTING_CLIENT_SECRET` are ReAI's Vipps MobilePay accounting partner keys used by `/app/vipps/`.
 
 ## Languages and front page
 

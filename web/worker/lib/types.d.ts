@@ -4,6 +4,8 @@ export interface Env {
   ONGOING_WMS_SYNC: DurableObjectNamespace<import('../apps/ongoing-wms/sync-do.js').OngoingWmsSync>;
   REAI_ORIGIN?: string;
   SESSION_SECRET?: string;
+  VIPPS_ACCOUNTING_CLIENT_ID?: string;
+  VIPPS_ACCOUNTING_CLIENT_SECRET?: string;
 }
 
 export interface ReAITenant {
@@ -23,6 +25,11 @@ export interface CompanySettings {
   company: {
     name: string;
     organizationNumber: string | null;
+    countryCode?: string;
+    subEntities?: Array<{
+      organizationNumber: string;
+      name: string;
+    }>;
   };
   vatRegistered: boolean;
 }
@@ -39,6 +46,7 @@ export interface LedgerAccount {
 
 export interface CompanyBank {
   id: number;
+  bban?: string;
   ledgerAccountNumber: string;
   currencyCode: string;
   archived: boolean;

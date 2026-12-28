@@ -2,6 +2,7 @@
 import { readSession, renderConnectPanel } from '../../lib/auth.js';
 import { html, htmlResponse } from '../../lib/html.js';
 import { HttpError, errorResponse, requireSameOrigin } from '../../lib/http.js';
+import { reaiRequest } from '../../lib/reai.js';
 import {
   csvAttachment,
   currentMonthIso,
@@ -15,41 +16,226 @@ import { handleSettlementVoucher, makeSettlement, renderSettlementCard } from '.
 import { appShell, reaiBadge, reaiCallout, reaiCard, reaiMetric } from '../../lib/ui.js';
 
 const CFG = {
-  "brand": "Vipps",
-  "title": "Vipps Reconcile",
-  "lead": "Compare Vipps MobilePay scheduled payouts against pending ReAI bank transactions for one month, export a CSV report and optionally book each payout as a review voucher.",
-  "fields": [
-    {
-      "key": "clientId",
-      "label": "Client ID",
-      "placeholder": "Sales unit client_id"
-    },
-    {
-      "key": "clientSecret",
-      "label": "Client secret",
-      "secret": true,
-      "placeholder": "Sales unit client_secret"
-    },
-    {
-      "key": "subscriptionKey",
-      "label": "Ocp-Apim-Subscription-Key",
-      "secret": true,
-      "placeholder": "Subscription key"
-    },
-    {
-      "key": "msn",
-      "label": "Merchant Serial Number (MSN)",
-      "placeholder": "123456"
-    }
-  ]
+  brand: 'Vipps',
+  title: 'Vipps Reconcile',
+  lead: 'Compare Vipps MobilePay scheduled payouts against pending ReAI bank transactions for one month, export a CSV report and optionally book each payout as a review voucher. Uses ReAI accounting partner access — works for both ePayment/Recurring and Vippsnummer sales units without copying API keys.',
 };
 
 const API = 'https://api.vipps.no';
-/** Provider calls allowed per review (token + ledgers + one funds report per ledger date, plus extra pages). */
+const SYSTEM_HEADERS = {
+  accept: 'application/json',
+  'vipps-system-name': 'reai-apps',
+  'vipps-system-version': '2.0.0',
+};
+/** Provider calls allowed per review (token + ledger lookup + one funds report per ledger date, plus extra pages). */
 const MAX_PROVIDER_CALLS = 45;
+/** Maximum pages fetched from GET /settlement/v1/ledgers when discovering all ledgers without a handle filter. */
+const MAX_LEDGER_PAGES = 10;
 /** Parallel per-date funds requests. */
 const CONCURRENCY = 6;
 const OSLO_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Oslo', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/**
+ * @typedef {{ clientId: string, clientSecret: string }} PartnerCredentials
+ * @typedef {{ scheme?: string, id?: string }} VippsOrganization
+ * @typedef {{ name?: string, recipientHandle?: string, businessIdentifier?: VippsOrganization }} VippsSalesUnit
+ * @typedef {{
+ *   ledgerId: string,
+ *   currency?: string,
+ *   payoutBankAccount?: { scheme?: string, id?: string },
+ *   owner?: VippsOrganization,
+ *   settlesForRecipientHandles?: string[],
+ *   salesUnits?: VippsSalesUnit[],
+ * }} VippsLedger
+ * @typedef {{ countryCode: 'NO' | 'DK' | 'FI', scheme: string, primaryOrgId: string, companyName: string, ids: Set<string> }} CompanyOrgScope
+ * @typedef {{ id: number, displayName: string, bban?: string, currencyCode: string, ledgerAccountNumber: string }} ActiveBank
+ */
+
+/** @type {{ clientId: string, token: string, expiresAt: number } | null} */
+let cachedPartnerToken = null;
+
+/**
+ * Reads ReAI's Vipps accounting partner credentials from Worker secrets.
+ * @param {import('../../lib/types.d.ts').Env} env
+ * @returns {PartnerCredentials | null}
+ */
+export function partnerCredentials(env) {
+  const clientId = (env.VIPPS_ACCOUNTING_CLIENT_ID ?? '').trim();
+  const clientSecret = (env.VIPPS_ACCOUNTING_CLIENT_SECRET ?? '').trim();
+  if (!clientId || !clientSecret) return null;
+  return { clientId, clientSecret };
+}
+
+/**
+ * @param {string} raw
+ * @param {'NO' | 'DK' | 'FI'} countryCode
+ * @returns {string}
+ */
+function normalizeOrgId(raw, countryCode) {
+  const compact = String(raw ?? '').trim().replace(/\s+/g, '');
+  if (!compact) return '';
+  if (countryCode === 'NO') {
+    const stripped = compact.replace(/^NO/i, '').replace(/MVA$/i, '').replace(/[^0-9]/g, '');
+    return /^[0-9]{9}$/.test(stripped) ? stripped : '';
+  }
+  if (countryCode === 'DK') {
+    const stripped = compact.replace(/^DK/i, '').replace(/[^0-9]/g, '');
+    return /^[0-9]{8}$/.test(stripped) ? stripped : '';
+  }
+  // Finnish Business ID (Y-tunnus): 7 digits, optional hyphen, 1 check digit.
+  const fi = compact.replace(/^FI/i, '').replace(/[^0-9]/g, '');
+  return /^[0-9]{8}$/.test(fi) ? `${fi.slice(0, 7)}-${fi.slice(7)}` : '';
+}
+
+/**
+ * Extracts the verified organization scope for the connected ReAI company.
+ * Fails closed when the ReAI company has no valid NO/DK/FI organization number.
+ * @param {import('../../lib/types.d.ts').CompanySettings} settings
+ * @returns {CompanyOrgScope}
+ */
+export function companyOrgScope(settings) {
+  const countryRaw = String(settings?.company?.countryCode ?? 'NO').trim().toUpperCase();
+  if (countryRaw !== 'NO' && countryRaw !== 'DK' && countryRaw !== 'FI') {
+    throw new HttpError(400, `Vipps MobilePay accounting partner access supports Norwegian, Danish and Finnish companies (this company is ${countryRaw || 'unknown'}).`);
+  }
+  /** @type {'NO' | 'DK' | 'FI'} */
+  const countryCode = countryRaw;
+  const scheme = countryCode === 'NO' ? 'business:NO:ORG' : countryCode === 'DK' ? 'business:DK:CVR' : 'business:FI:Y-tunnus';
+  const primaryOrgId = normalizeOrgId(settings?.company?.organizationNumber ?? '', countryCode);
+  if (!primaryOrgId) {
+    throw new HttpError(400, 'The selected ReAI company has no valid organization number, so Vipps ledgers cannot be matched safely.');
+  }
+  const ids = new Set([primaryOrgId]);
+  if (Array.isArray(settings?.company?.subEntities)) {
+    for (const sub of settings.company.subEntities) {
+      const subId = normalizeOrgId(sub?.organizationNumber ?? '', countryCode);
+      if (subId) ids.add(subId);
+    }
+  }
+  return {
+    countryCode,
+    scheme,
+    primaryOrgId,
+    companyName: String(settings?.company?.name ?? '').trim() || 'your ReAI company',
+    ids,
+  };
+}
+
+/**
+ * @param {VippsOrganization | undefined} org
+ * @param {CompanyOrgScope} scope
+ * @returns {boolean}
+ */
+function orgMatchesScope(org, scope) {
+  if (!org || typeof org.scheme !== 'string' || typeof org.id !== 'string') return false;
+  if (org.scheme.trim().toLowerCase() !== scope.scheme.toLowerCase()) return false;
+  const normalized = normalizeOrgId(org.id, scope.countryCode);
+  return Boolean(normalized) && scope.ids.has(normalized);
+}
+
+/**
+ * Strict tenant isolation check: verifies that a Vipps ledger belongs to the authenticated ReAI company.
+ * @param {VippsLedger} ledger
+ * @param {CompanyOrgScope} scope
+ * @returns {boolean}
+ */
+export function ledgerBelongsToCompany(ledger, scope) {
+  if (!ledger || typeof ledger.ledgerId !== 'string' || !ledger.ledgerId.trim()) return false;
+  const units = Array.isArray(ledger.salesUnits) ? ledger.salesUnits : [];
+  if (ledger.owner && (ledger.owner.scheme || ledger.owner.id)) {
+    if (!orgMatchesScope(ledger.owner, scope)) return false;
+    for (const u of units) {
+      if (u?.businessIdentifier && (u.businessIdentifier.scheme || u.businessIdentifier.id)) {
+        if (!orgMatchesScope(u.businessIdentifier, scope)) return false;
+      }
+    }
+    return true;
+  }
+  return units.length > 0 && units.every((u) => orgMatchesScope(u?.businessIdentifier, scope));
+}
+
+/**
+ * Normalizes an optional user-supplied Vippsnummer, MyShop number or MSN into Report API
+ * `settlesForRecipientHandles` query candidates.
+ * @param {string} raw
+ * @param {'NO' | 'DK' | 'FI'} countryCode
+ * @returns {string[]}
+ */
+export function normalizeSalesUnitQueries(raw, countryCode) {
+  const trimmed = String(raw ?? '').trim().replace(/\s+/g, '');
+  if (!trimmed) return [];
+  const prefixed = trimmed.match(/^(api|NO|DK|FI):([0-9]{4,12})$/i);
+  if (prefixed && prefixed[1] && prefixed[2]) {
+    const prefix = prefixed[1].toLowerCase() === 'api' ? 'api' : prefixed[1].toUpperCase();
+    return [`${prefix}:${prefixed[2]}`];
+  }
+  if (/^[0-9]{4,12}$/.test(trimmed)) {
+    return [`${countryCode}:${trimmed}`, `api:${trimmed}`];
+  }
+  throw new HttpError(400, 'Enter digits only for a Vipps number or MSN, or a handle like NO:123456 or api:123456.');
+}
+
+/**
+ * Primary recipient handle for O(1) ledger re-lookup on review.
+ * @param {VippsLedger} ledger
+ * @returns {string}
+ */
+export function ledgerPrimaryHandle(ledger) {
+  const fromUnit = (ledger.salesUnits ?? []).map((u) => String(u?.recipientHandle ?? '').trim()).find(Boolean);
+  if (fromUnit) return fromUnit;
+  return (ledger.settlesForRecipientHandles ?? []).map((h) => String(h ?? '').trim()).find(Boolean) ?? '';
+}
+
+/**
+ * Human-readable sales unit label for dropdowns and payout details.
+ * @param {VippsLedger} ledger
+ * @returns {string}
+ */
+export function ledgerDisplayName(ledger) {
+  const unitNames = [...new Set((ledger.salesUnits ?? []).map((u) => String(u?.name ?? '').trim()).filter(Boolean))];
+  const handles = [...new Set([
+    ...(ledger.salesUnits ?? []).map((u) => String(u?.recipientHandle ?? '').trim()),
+    ...(ledger.settlesForRecipientHandles ?? []).map((h) => String(h ?? '').trim()),
+  ].filter(Boolean))];
+  const namePart = unitNames.length > 0 ? unitNames.join(', ') : `Ledger ${ledger.ledgerId}`;
+  const handlePart = handles.length > 0 ? ` (${handles.join(', ')})` : '';
+  return `${namePart}${handlePart}`;
+}
+
+/**
+ * Dropdown label including currency and payout bank account when present.
+ * @param {VippsLedger} ledger
+ * @returns {string}
+ */
+function ledgerOptionLabel(ledger) {
+  const parts = [ledgerDisplayName(ledger)];
+  if (ledger.currency) parts.push(String(ledger.currency).toUpperCase());
+  const bankId = String(ledger.payoutBankAccount?.id ?? '').trim();
+  if (bankId) parts.push(`payout to ${bankId}`);
+  return parts.join(' · ');
+}
+
+/**
+ * Encodes a ledger selection into a single form value (`ledgerId|primaryHandle`).
+ * @param {VippsLedger} ledger
+ * @returns {string}
+ */
+function encodeLedgerChoice(ledger) {
+  return `${ledger.ledgerId}|${ledgerPrimaryHandle(ledger)}`;
+}
+
+/**
+ * Decodes a form ledger choice (`ledgerId|primaryHandle`).
+ * @param {string} raw
+ * @returns {{ ledgerId: string, handle: string }}
+ */
+function decodeLedgerChoice(raw) {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return { ledgerId: '', handle: '' };
+  const sep = trimmed.indexOf('|');
+  if (sep < 0) return { ledgerId: trimmed, handle: '' };
+  return { ledgerId: trimmed.slice(0, sep).trim(), handle: trimmed.slice(sep + 1).trim() };
+}
 
 /**
  * @param {string} url
@@ -73,6 +259,134 @@ async function providerJson(url, init, budget, fetchImpl) {
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = null; }
   return { status: res.status, ok: res.ok, data };
+}
+
+/**
+ * Exchanges ReAI's accounting partner keys for a short-lived Bearer JWT via POST /miami/v1/token.
+ * Docs: https://developer.vippsmobilepay.com/docs/APIs/report-api/report-api-quick-start/
+ * @param {PartnerCredentials} creds
+ * @param {{ calls: number }} budget
+ * @param {typeof fetch} fetchImpl
+ * @param {{ forceRefresh?: boolean, now?: number }} [opts]
+ * @returns {Promise<{ token: string, fromCache: boolean }>}
+ */
+async function fetchPartnerToken(creds, budget, fetchImpl, opts = {}) {
+  const now = opts.now ?? Date.now();
+  const useCache = fetchImpl === fetch;
+  if (
+    useCache &&
+    !opts.forceRefresh &&
+    cachedPartnerToken &&
+    cachedPartnerToken.clientId === creds.clientId &&
+    cachedPartnerToken.expiresAt - 60_000 > now
+  ) {
+    return { token: cachedPartnerToken.token, fromCache: true };
+  }
+  const basic = btoa(`${creds.clientId}:${creds.clientSecret}`);
+  const tokRes = await providerJson(
+    `${API}/miami/v1/token`,
+    {
+      method: 'POST',
+      headers: {
+        ...SYSTEM_HEADERS,
+        authorization: `Basic ${basic}`,
+        'content-type': 'application/x-www-form-urlencoded; charset=utf-8',
+      },
+      body: 'grant_type=client_credentials',
+    },
+    budget,
+    fetchImpl,
+  );
+  if (!tokRes.ok || typeof tokRes.data?.access_token !== 'string' || !tokRes.data.access_token) {
+    throw new HttpError(502, 'Vipps MobilePay rejected ReAI accounting partner authentication.');
+  }
+  const token = tokRes.data.access_token;
+  const expiresIn = Number(tokRes.data.expires_in);
+  if (useCache) {
+    cachedPartnerToken = {
+      clientId: creds.clientId,
+      token,
+      expiresAt: now + (Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn * 1000 : 900_000),
+    };
+  }
+  return { token, fromCache: false };
+}
+
+/**
+ * Lists authorized Vipps ledgers belonging to the connected ReAI company.
+ * Always filters strictly on `owner` / `salesUnits[].businessIdentifier` matching `scope`.
+ * @param {PartnerCredentials} creds
+ * @param {CompanyOrgScope} scope
+ * @param {{ salesUnit?: string, budget?: { calls: number }, fetchImpl?: typeof fetch, now?: number }} [opts]
+ * @returns {Promise<{ ledgers: VippsLedger[], token: string, truncated: boolean }>}
+ */
+export async function listCompanyLedgers(creds, scope, opts = {}) {
+  const budget = opts.budget ?? { calls: 0 };
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const now = opts.now ?? Date.now();
+  const handles = opts.salesUnit ? normalizeSalesUnitQueries(opts.salesUnit, scope.countryCode) : [];
+
+  let { token, fromCache } = await fetchPartnerToken(creds, budget, fetchImpl, { now });
+
+  /**
+   * @param {string} url
+   */
+  const getLedgersPage = async (url) => {
+    let res = await providerJson(url, { headers: { ...SYSTEM_HEADERS, authorization: `Bearer ${token}` } }, budget, fetchImpl);
+    if (res.status === 401 && fromCache) {
+      cachedPartnerToken = null;
+      ({ token, fromCache } = await fetchPartnerToken(creds, budget, fetchImpl, { forceRefresh: true, now }));
+      res = await providerJson(url, { headers: { ...SYSTEM_HEADERS, authorization: `Bearer ${token}` } }, budget, fetchImpl);
+    }
+    if (!res.ok) {
+      throw new HttpError(res.status === 401 || res.status === 403 ? 502 : 400, `Vipps ledger lookup failed (HTTP ${res.status}).`);
+    }
+    return res;
+  };
+
+  /** @type {Map<string, VippsLedger>} */
+  const matched = new Map();
+  let truncated = false;
+
+  if (handles.length > 0) {
+    for (const handle of handles) {
+      let cursor = '';
+      for (let page = 0; page < 3; page++) {
+        // Per OpenAPI spec, when paginating with cursor no other query parameters are sent.
+        const q = cursor
+          ? `?cursor=${encodeURIComponent(cursor)}`
+          : `?settlesForRecipientHandles=${encodeURIComponent(handle)}`;
+        const lRes = await getLedgersPage(`${API}/settlement/v1/ledgers${q}`);
+        const items = /** @type {VippsLedger[]} */ (Array.isArray(lRes.data?.items) ? lRes.data.items : []);
+        for (const ledger of items) {
+          if (ledgerBelongsToCompany(ledger, scope)) {
+            matched.set(ledger.ledgerId, ledger);
+          }
+        }
+        cursor = typeof lRes.data?.cursor === 'string' ? lRes.data.cursor : '';
+        if (!cursor) break;
+      }
+      if (matched.size > 0) break;
+    }
+  } else {
+    let cursor = '';
+    for (let page = 0; page < MAX_LEDGER_PAGES; page++) {
+      const q = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+      const lRes = await getLedgersPage(`${API}/settlement/v1/ledgers${q}`);
+      const items = /** @type {VippsLedger[]} */ (Array.isArray(lRes.data?.items) ? lRes.data.items : []);
+      for (const ledger of items) {
+        if (ledgerBelongsToCompany(ledger, scope)) {
+          matched.set(ledger.ledgerId, ledger);
+        }
+      }
+      cursor = typeof lRes.data?.cursor === 'string' ? lRes.data.cursor : '';
+      if (!cursor) break;
+      if (page === MAX_LEDGER_PAGES - 1) truncated = true;
+    }
+  }
+
+  const ledgers = [...matched.values()].sort((a, b) => ledgerDisplayName(a).localeCompare(ledgerDisplayName(b)));
+  return { ledgers, token, truncated };
 }
 
 /**
@@ -119,10 +433,10 @@ export function vippsSettlements(ledgers) {
         const type = String(e?.entryType ?? '');
         if (type === 'payout-scheduled') {
           out.push(makeSettlement({
-            id: String(e.pspReference ?? `${ledger.ledgerId}:${e.ledgerDate}`),
+            id: String(e.pspReference ?? `${ledger.ledgerId}:${e.ledgerDate}`).slice(0, 100),
             date: String(e.ledgerDate ?? '').slice(0, 10),
             currency: String(e.currency ?? ledger.currency ?? ''),
-            reference: String(e.pspReference ?? ''),
+            reference: String(e.reference || e.pspReference || '').slice(0, 100),
             netMinor: -amount,
             parts: [
               { kind: 'balance', label: 'Balance at Vipps before', minor: opening ?? 0 },
@@ -146,76 +460,96 @@ export function vippsSettlements(ledgers) {
 }
 
 /**
- * Fetches scheduled payouts from the Report API v2 for one month.
+ * Fetches scheduled payouts from the Report API v2 for one month using ReAI accounting partner credentials.
  * Docs: https://developer.vippsmobilepay.com/docs/APIs/report-api/api-guide/fetching-report-data/
- * Calls: POST /accesstoken/get, GET /settlement/v1/ledgers, then GET /report/v2/ledgers/{id}/funds/dates/{date}
- * once per ledger date (there is no date-range parameter), following `cursor` while `hasMore`.
- * @param {Record<string, string>} fields
+ * Calls: POST /miami/v1/token, GET /settlement/v1/ledgers (verified against company org number),
+ * then GET /report/v2/ledgers/{id}/funds/dates/{date} once per ledger date, following `cursor` while `hasMore`.
+ * @param {PartnerCredentials} creds
+ * @param {CompanyOrgScope} scope
+ * @param {{ ledgerId?: string, handle?: string, salesUnit?: string }} selection
  * @param {string} start
  * @param {string} end
  * @param {typeof fetch} [fetchImpl]
  * @param {number} [now]
- * @returns {Promise<{ payouts: import('../../lib/reconcile.js').PayoutItem[], settlements: import('../../lib/settlement-voucher.js').Settlement[], openDates: number, calls: number }>}
+ * @returns {Promise<{
+ *   needsSelection?: boolean,
+ *   ledgers: VippsLedger[],
+ *   ledger: VippsLedger | null,
+ *   payouts: import('../../lib/reconcile.js').PayoutItem[],
+ *   settlements: import('../../lib/settlement-voucher.js').Settlement[],
+ *   openDates: number,
+ *   calls: number,
+ * }>}
  */
-export async function fetchVippsPayouts(fields, start, end, fetchImpl = fetch, now = Date.now()) {
+export async function fetchVippsPayouts(creds, scope, selection, start, end, fetchImpl = fetch, now = Date.now()) {
   const budget = { calls: 0 };
-  const msn = (fields.msn ?? '').trim();
-  const baseHeaders = {
-    accept: 'application/json',
-    'vipps-system-name': 'reai-apps',
-    'vipps-system-version': '1.0.0',
-    'ocp-apim-subscription-key': fields.subscriptionKey ?? '',
-    'merchant-serial-number': msn,
-  };
-  const tokRes = await providerJson(
-    `${API}/accesstoken/get`,
-    { method: 'POST', headers: { ...baseHeaders, 'content-type': 'application/json', client_id: fields.clientId ?? '', client_secret: fields.clientSecret ?? '' }, body: '' },
+  const lookupHint = (selection.salesUnit ?? '').trim() || (selection.handle ?? '').trim();
+  const { ledgers: found, token, truncated } = await listCompanyLedgers(creds, scope, {
+    salesUnit: lookupHint,
     budget,
     fetchImpl,
-  );
-  if (!tokRes.ok || !tokRes.data?.access_token) {
-    throw new HttpError(400, 'Vipps MobilePay rejected the client ID, client secret, subscription key or MSN. Use the production keys for the sales unit.');
-  }
-  const authHeaders = { ...baseHeaders, authorization: `Bearer ${String(tokRes.data.access_token)}` };
+    now,
+  });
 
-  /** @type {Array<{ ledgerId: string, currency: string, settlesForRecipientHandles?: string[] }>} */
-  const ledgers = [];
-  let cursor = '';
-  for (let page = 0; page < 5; page++) {
-    const q = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
-    const lRes = await providerJson(`${API}/settlement/v1/ledgers${q}`, { headers: authHeaders }, budget, fetchImpl);
-    if (!lRes.ok) {
-      throw new HttpError(400, lRes.status === 401 || lRes.status === 403 || lRes.status === 404
-        ? 'These keys have no Report API access. Vippsnummer sales units cannot use the Report API.'
-        : `Vipps ledger lookup failed (HTTP ${lRes.status}).`);
-    }
-    ledgers.push(...(Array.isArray(lRes.data?.items) ? lRes.data.items : []));
-    cursor = typeof lRes.data?.cursor === 'string' ? lRes.data.cursor : '';
-    if (!cursor) break;
-  }
-  // Since February 2025 each ledger belongs to one sales unit; keep the one for this MSN when several are visible.
-  const forMsn = ledgers.filter((l) => (l.settlesForRecipientHandles ?? []).some((h) => String(h).split(':').pop() === msn));
-  const selected = forMsn.length > 0 ? forMsn : ledgers;
-  if (selected.length === 0) {
-    throw new HttpError(400, 'No Report API ledger is available for this sales unit.');
+  let candidates = found;
+  if (selection.ledgerId) {
+    candidates = found.filter((l) => l.ledgerId === selection.ledgerId);
   }
 
-  const tasks = selected.flatMap((ledger) => ledgerDates(start, end, now).map((day) => ({ ledger, day })));
+  if (candidates.length === 0) {
+    const filterNote = lookupHint ? ` matching ${lookupHint}` : '';
+    const extraHint = truncated && !lookupHint
+      ? ' If you already granted access, enter the Vipps number or MSN in the optional sales unit field to look it up directly.'
+      : '';
+    throw new HttpError(
+      400,
+      `No authorized Vipps ledger found for ${scope.companyName} (${scope.primaryOrgId})${filterNote}. In portal.vippsmobilepay.com, open Reports → Accounting partners → Edit partner access and grant ReAI access to your sales unit.${extraHint}`,
+    );
+  }
+
+  if (candidates.length > 1) {
+    return {
+      needsSelection: true,
+      ledgers: candidates,
+      ledger: null,
+      payouts: [],
+      settlements: [],
+      openDates: 0,
+      calls: budget.calls,
+    };
+  }
+
+  const ledger = candidates[0];
+  if (!ledger) {
+    throw new HttpError(400, 'No authorized Vipps ledger was selected.');
+  }
+
+  const authHeaders = { ...SYSTEM_HEADERS, authorization: `Bearer ${token}` };
+  const ledgerName = ledgerDisplayName(ledger);
+  const dates = ledgerDates(start, end, now);
   /** @type {import('../../lib/reconcile.js').PayoutItem[]} */
   const payouts = [];
   let openDates = 0;
-  /** @type {Map<string, Array<{ day: string, items: any[] }>>} */
-  const daysByLedger = new Map();
-  /** @param {{ ledger: { ledgerId: string }, day: string }} task */
-  const runTask = async ({ ledger, day }) => {
+  /** @type {Array<{ day: string, items: any[] }>} */
+  const ledgerDayItems = [];
+
+  /** @param {string} day */
+  const runDay = async (day) => {
     /** @type {any[]} */
     const dayItems = [];
-    daysByLedger.set(ledger.ledgerId, [...(daysByLedger.get(ledger.ledgerId) ?? []), { day, items: dayItems }]);
+    ledgerDayItems.push({ day, items: dayItems });
     let c = '';
     for (let p = 0; p < 20; p++) {
       const q = c ? `?cursor=${encodeURIComponent(c)}` : '';
-      const r = await providerJson(`${API}/report/v2/ledgers/${encodeURIComponent(ledger.ledgerId)}/funds/dates/${day}${q}`, { headers: authHeaders }, budget, fetchImpl);
-      if (r.status === 404) throw new HttpError(400, `Vipps MobilePay denied access to ledger ${ledger.ledgerId}. Check the keys and that Report API access is granted in the business portal.`);
+      const r = await providerJson(
+        `${API}/report/v2/ledgers/${encodeURIComponent(ledger.ledgerId)}/funds/dates/${day}${q}`,
+        { headers: authHeaders },
+        budget,
+        fetchImpl,
+      );
+      if (r.status === 404) {
+        throw new HttpError(400, `Vipps MobilePay denied access to ledger ${ledger.ledgerId}. Check that ReAI still has accounting partner access in portal.vippsmobilepay.com.`);
+      }
       if (!r.ok) throw new HttpError(400, `Vipps report failed for ${day} (HTTP ${r.status}).`);
       if (r.data?.tryLater) openDates += 1;
       for (const row of Array.isArray(r.data?.items) ? r.data.items : []) {
@@ -226,9 +560,9 @@ export async function fetchVippsPayouts(fields, start, end, fetchImpl = fetch, n
             id: String(row.pspReference ?? `${ledger.ledgerId}:${row.ledgerDate}`),
             date: String(row.ledgerDate ?? day).slice(0, 10),
             amountMinor: -row.amount,
-            currency: String(row.currency ?? '').toUpperCase(),
-            reference: String(row.reference ?? row.pspReference ?? ''),
-            detail: `Ledger ${ledger.ledgerId} · payout ${String(row.pspReference ?? '')}`,
+            currency: String(row.currency ?? ledger.currency ?? '').toUpperCase(),
+            reference: String(row.reference || row.pspReference || ''),
+            detail: `${ledgerName} · payout ${String(row.pspReference ?? '')}`,
           });
         }
       }
@@ -236,18 +570,34 @@ export async function fetchVippsPayouts(fields, start, end, fetchImpl = fetch, n
       if (!c) return;
     }
   };
+
   let next = 0;
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, tasks.length) }, async () => {
-    while (next < tasks.length) {
-      const task = tasks[next++];
-      if (task) await runTask(task);
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, dates.length) }, async () => {
+    while (next < dates.length) {
+      const day = dates[next++];
+      if (day) await runDay(day);
     }
   }));
+
   payouts.sort((a, b) => a.date.localeCompare(b.date));
-  const settlements = vippsSettlements(selected.map((l) => ({ ledgerId: l.ledgerId, currency: l.currency, days: daysByLedger.get(l.ledgerId) ?? [] })))
+  const settlements = vippsSettlements([{ ledgerId: ledger.ledgerId, ...(ledger.currency ? { currency: ledger.currency } : {}), days: ledgerDayItems }])
     .filter((x) => x.date >= start && x.date < end)
     .sort((a, b) => a.date.localeCompare(b.date));
-  return { payouts, settlements, openDates, calls: budget.calls };
+
+  return { ledgers: [ledger], ledger, payouts, settlements, openDates, calls: budget.calls };
+}
+
+/**
+ * Picks a ReAI bank account matching a Vipps ledger's `payoutBankAccount.id` (BBAN) when unambiguous.
+ * @param {ActiveBank[]} banks
+ * @param {VippsLedger | undefined} ledger
+ * @returns {number}
+ */
+export function matchDefaultBankId(banks, ledger) {
+  const bbanDigits = String(ledger?.payoutBankAccount?.id ?? '').replace(/[^0-9]/g, '');
+  if (!bbanDigits) return 0;
+  const matches = banks.filter((b) => String(b.bban ?? '').replace(/[^0-9]/g, '') === bbanDigits);
+  return matches.length === 1 && matches[0] ? matches[0].id : 0;
 }
 
 /**
@@ -255,17 +605,16 @@ export async function fetchVippsPayouts(fields, start, end, fetchImpl = fetch, n
  */
 function sampleData() {
   const month = '2026-10';
-  const prefix = 'VIPPS';
   /** @type {import('../../lib/reconcile.js').PayoutItem[]} */
   const payouts = [
-    { id: 'vipps-1', date: '2026-10-06', amountMinor: 1482000, currency: 'NOK', reference: `${prefix}-2610-001`, detail: `Sample ${prefix} payout batch 1` },
-    { id: 'vipps-2', date: '2026-10-14', amountMinor: 964500, currency: 'NOK', reference: `${prefix}-2610-002`, detail: `Sample ${prefix} payout batch 2` },
-    { id: 'vipps-3', date: '2026-10-27', amountMinor: 712000, currency: 'NOK', reference: `${prefix}-2610-003`, detail: `Sample ${prefix} payout batch 3 (pending settlement)` },
+    { id: '453243-2000001', date: '2026-10-05', amountMinor: 1482000, currency: 'NOK', reference: 'Utb. 2000001 Vippsnr 654321', detail: 'Sample Shop (NO:654321) · payout 453243-2000001' },
+    { id: '453243-2000002', date: '2026-10-14', amountMinor: 964500, currency: 'NOK', reference: 'Utb. 2000002 Vippsnr 654321', detail: 'Sample Shop (NO:654321) · payout 453243-2000002' },
+    { id: '453243-2000003', date: '2026-10-27', amountMinor: 712000, currency: 'NOK', reference: 'Utb. 2000003 Vippsnr 654321', detail: 'Sample Shop (NO:654321) · payout 453243-2000003 (pending settlement)' },
   ];
   /** @type {import('../../lib/reconcile.js').BankTx[]} */
   const bankTx = [
-    { id: 9001, amount: 14820.0, currencyCode: 'NOK', transactionDate: '2026-10-07', description: `Utbetaling ${prefix}-2610-001`, paymentReference: `${prefix}-2610-001` },
-    { id: 9002, amount: 9645.0, currencyCode: 'NOK', transactionDate: '2026-10-16', description: `${prefix} oppgjør`, paymentReference: null },
+    { id: 9001, amount: 14820.0, currencyCode: 'NOK', transactionDate: '2026-10-07', description: 'Utb. 2000001 Vippsnr 654321', paymentReference: 'Utb. 2000001 Vippsnr 654321' },
+    { id: 9002, amount: 9645.0, currencyCode: 'NOK', transactionDate: '2026-10-16', description: 'Vipps oppgjør', paymentReference: null },
   ];
   const settlements = vippsSettlements([{ ledgerId: '453243', currency: 'NOK', days: [
     { day: '2026-10-05', items: [
@@ -273,14 +622,162 @@ function sampleData() {
       { entryType: 'capture', amount: 520000, balanceBefore: 1000000, balanceAfter: 1520000, currency: 'NOK', ledgerDate: '2026-10-05', pspReference: 'b' },
       { entryType: 'refund', amount: -12000, balanceBefore: 1520000, balanceAfter: 1508000, currency: 'NOK', ledgerDate: '2026-10-05', pspReference: 'c' },
       { entryType: 'fees-retained', amount: -26000, balanceBefore: 1508000, balanceAfter: 1482000, currency: 'NOK', ledgerDate: '2026-10-05', pspReference: 'd' },
-      { entryType: 'payout-scheduled', amount: -1482000, balanceBefore: 1482000, balanceAfter: 0, currency: 'NOK', ledgerDate: '2026-10-05', pspReference: '453243-2000001', reference: `${prefix}-2610-001` },
+      { entryType: 'payout-scheduled', amount: -1482000, balanceBefore: 1482000, balanceAfter: 0, currency: 'NOK', ledgerDate: '2026-10-05', pspReference: '453243-2000001', reference: 'Utb. 2000001 Vippsnr 654321' },
     ] },
   ] }]);
   return { payouts, bankTx, month, currency: 'NOK', settlements };
 }
 
 /**
- * @param {{ rows: import('../../lib/reconcile.js').ReconcileRow[], month: string, currency: string, excluded: number, bankCount: number, isSample?: boolean , settlements: import('../../lib/settlement-voucher.js').Settlement[], bankId: number }} state
+ * Loads connected ReAI banks, company org scope and authorized Vipps ledgers for the workspace form.
+ * @param {import('../../lib/types.d.ts').Env} env
+ * @param {import('../../lib/types.d.ts').SessionData | null} session
+ */
+async function loadWorkspaceState(env, session) {
+  /** @type {{ connected: boolean, tenantId: number, banks: ActiveBank[], ledgers: VippsLedger[], selectedBankId: number, orgId: string, companyName: string, truncated: boolean, notice: string, error: string }} */
+  const state = {
+    connected: Boolean(session && session.tenantId > 0),
+    tenantId: session && session.tenantId > 0 ? session.tenantId : 0,
+    banks: [],
+    ledgers: [],
+    selectedBankId: 0,
+    orgId: '',
+    companyName: '',
+    truncated: false,
+    notice: '',
+    error: '',
+  };
+  if (!session || session.tenantId <= 0) return state;
+
+  const creds = partnerCredentials(env);
+  try {
+    const [banks, settings] = await Promise.all([
+      loadActiveBanks(env, session),
+      /** @type {Promise<import('../../lib/types.d.ts').CompanySettings>} */ (
+        reaiRequest(env, '/api/company-settings', { token: session.accessToken, tenantId: session.tenantId })
+      ),
+    ]);
+    state.banks = banks;
+    const scope = companyOrgScope(settings);
+    state.orgId = scope.primaryOrgId;
+    state.companyName = scope.companyName;
+
+    if (!creds) {
+      state.notice = 'Vipps accounting partner secrets are not configured in this environment.';
+      return state;
+    }
+
+    const { ledgers, truncated } = await listCompanyLedgers(creds, scope);
+    state.ledgers = ledgers;
+    state.truncated = truncated;
+    state.selectedBankId = matchDefaultBankId(banks, ledgers[0]);
+  } catch (err) {
+    state.error = err instanceof Error ? err.message : 'Could not load Vipps sales units.';
+  }
+  return state;
+}
+
+/**
+ * Renders the main review workspace card (`#vipps-workspace`).
+ * @param {{ connected: boolean, tenantId: number, banks: ActiveBank[], ledgers: VippsLedger[], selectedBankId: number, orgId: string, companyName: string, truncated: boolean, notice: string, error: string }} state
+ * @param {string} defaultMonth
+ */
+function renderWorkspaceCard(state, defaultMonth) {
+  const basePath = '/app/vipps';
+  const badge = !state.connected
+    ? reaiBadge({ text: 'Connect ReAI first', tone: 'neutral' })
+    : state.error
+      ? reaiBadge({ text: 'Check connection', tone: 'danger' })
+      : state.ledgers.length > 0
+        ? reaiBadge({ text: `${state.ledgers.length} sales unit${state.ledgers.length === 1 ? '' : 's'} connected`, tone: 'success' })
+        : reaiBadge({ text: 'No Vipps access yet', tone: 'warn' });
+
+  return reaiCard({
+    id: 'vipps-workspace',
+    eyebrow: 'ACCOUNTING PARTNER · REPORT API V2',
+    title: `Fetch ${CFG.brand} payouts`,
+    badge,
+    body: html`
+      ${state.error ? reaiCallout({ tone: 'danger', title: 'Could not check Vipps access', body: state.error }) : ''}
+      ${state.notice ? reaiCallout({ tone: 'info', body: state.notice }) : ''}
+      ${state.connected && !state.error && !state.notice && state.ledgers.length === 0
+        ? reaiCallout({
+            tone: 'info',
+            title: `No Vipps sales unit connected for ${state.companyName} (${state.orgId})`,
+            body: html`Sign in at <strong>portal.vippsmobilepay.com</strong>, open <strong>Reports → Accounting partners → Edit partner access</strong>, and grant <strong>ReAI</strong> access to your sales unit(s). Both ePayment/Recurring and Vippsnummer sales units are supported, and existing accounting partners stay active. Then click <strong>Refresh sales units &amp; banks</strong>.${state.truncated ? ' If you already granted access, enter the Vipps number or MSN below to look it up directly.' : ''}`,
+          })
+        : ''}
+      ${!state.connected
+        ? html`<p class="muted-note">No Vipps API keys needed. Grant <strong>ReAI</strong> accounting partner access in <strong>portal.vippsmobilepay.com</strong> (Reports → Accounting partners → Edit partner access), connect your company in ReAI above, and click <strong>Refresh sales units &amp; banks</strong>.</p>`
+        : html`<p class="muted-note">Authorized via ReAI's Vipps MobilePay accounting partner keys. Only ledgers belonging to <strong>${state.companyName}</strong> (${state.orgId}) are accessible.</p>`}
+
+      <form class="stack" hx-post="${basePath}/review" hx-target="#reconcile-output" hx-swap="innerHTML">
+        <input type="hidden" name="workspaceTenantId" value="${state.tenantId}">
+        <div class="mapping-grid">
+          ${state.ledgers.length > 0
+            ? html`<div class="field">
+                <label for="vipps-ledger">Authorized Vipps sales unit</label>
+                <select id="vipps-ledger" name="ledger">
+                  ${state.ledgers.map((l, idx) => html`<option value="${encodeLedgerChoice(l)}"${idx === 0 ? html` selected` : ''}>${ledgerOptionLabel(l)}</option>`)}
+                </select>
+              </div>`
+            : ''}
+          <div class="field">
+            <label for="reconcile-month">Payout month</label>
+            <input id="reconcile-month" name="month" type="text" pattern="[0-9]{4}-[0-9]{2}" value="${defaultMonth}" required placeholder="YYYY-MM">
+          </div>
+          <div class="field">
+            <label for="reconcile-bank">ReAI bank account</label>
+            <select id="reconcile-bank" name="bankId">
+              <option value="0">${state.banks.length > 0 ? 'Select bank account…' : 'Connect to ReAI to load banks'}</option>
+              ${state.banks.map((b) => html`<option value="${b.id}"${b.id === state.selectedBankId ? html` selected` : ''}>${b.displayName} (${b.ledgerAccountNumber} · ${b.currencyCode})</option>`)}
+            </select>
+          </div>
+          <div class="field">
+            <label for="vipps-sales-unit">Sales unit override (optional)</label>
+            <input id="vipps-sales-unit" name="salesUnit" type="text" autocomplete="off" placeholder="Vippsnr or MSN (e.g. 654321)">
+          </div>
+        </div>
+        <div class="inline-row">
+          <button type="submit" class="button primary">Review ${CFG.brand} payouts</button>
+          <button type="button" class="button secondary" hx-post="${basePath}/refresh" hx-target="#vipps-workspace" hx-swap="outerHTML">Refresh sales units &amp; banks</button>
+          <button type="button" class="button secondary" hx-post="${basePath}/sample" hx-target="#reconcile-output" hx-swap="innerHTML">Load sample review</button>
+        </div>
+      </form>
+    `,
+  });
+}
+
+/**
+ * Renders a one-click sales unit picker when a company has several authorized Vipps ledgers
+ * and none was preselected in the form.
+ * @param {VippsLedger[]} ledgers
+ * @param {string} month
+ * @param {number} bankId
+ */
+function renderLedgerPicker(ledgers, month, bankId) {
+  return reaiCard({
+    eyebrow: 'MULTIPLE SALES UNITS',
+    title: 'Choose which Vipps sales unit to review',
+    badge: reaiBadge({ text: `${ledgers.length} ledgers`, tone: 'accent' }),
+    body: html`
+      <p class="muted-note">Each review fetches one month of daily reports for a single ledger. Pick one sales unit below:</p>
+      <div class="stack-sm">
+        ${ledgers.map((l) => html`
+          <form class="inline-row" hx-post="/app/vipps/review" hx-target="#reconcile-output" hx-swap="innerHTML">
+            <input type="hidden" name="ledger" value="${encodeLedgerChoice(l)}">
+            <input type="hidden" name="month" value="${month}">
+            <input type="hidden" name="bankId" value="${bankId}">
+            <button type="submit" class="button secondary">Review ${ledgerOptionLabel(l)}</button>
+          </form>
+        `)}
+      </div>
+    `,
+  });
+}
+
+/**
+ * @param {{ rows: import('../../lib/reconcile.js').ReconcileRow[], month: string, currency: string, excluded: number, bankCount: number, isSample?: boolean, ledgerTitle?: string, settlements: import('../../lib/settlement-voucher.js').Settlement[], bankId: number }} state
  */
 function renderReviewResults(state) {
   const { rows, month, currency, excluded, bankCount, isSample } = state;
@@ -294,7 +791,7 @@ function renderReviewResults(state) {
   return html`
     ${reaiCard({
       eyebrow: 'RECONCILIATION PREVIEW',
-      title: `${CFG.brand} · ${month}`,
+      title: `${state.ledgerTitle || CFG.brand} · ${month}`,
       badge: isSample
         ? reaiBadge({ text: 'Synthetic sample', tone: 'accent' })
         : reaiBadge({ text: `${matched}/${rows.length} matched`, tone: matched === rows.length && rows.length > 0 ? 'success' : 'warn' }),
@@ -340,38 +837,18 @@ function renderReviewResults(state) {
  */
 export async function handle(request, env) {
   const { pathname } = new URL(request.url);
-  const basePath = `/app/vipps`;
+  const basePath = '/app/vipps';
 
   if (pathname === basePath && (request.method === 'GET' || request.method === 'HEAD')) return Response.redirect(new URL(`${basePath}/`, request.url), 301);
   if (pathname === `${basePath}/` && (request.method === 'GET' || request.method === 'HEAD')) {
     const session = await readSession(env, request);
-    let banks = /** @type {Array<{ id: number, displayName: string, currencyCode: string, ledgerAccountNumber: string }>} */ ([]);
-    if (session && session.tenantId > 0) {
-      try { banks = await loadActiveBanks(env, session); } catch { banks = []; }
-    }
+    const state = await loadWorkspaceState(env, session);
     const defaultMonth = currentMonthIso();
     const body = html`
       <section class="app-intro"><p class="eyebrow">PAYMENTS & PAYOUTS</p><h1>${CFG.title}</h1><p class="lead">${CFG.lead}</p></section>
       <div class="stack">
         ${renderConnectPanel(session, { clientId: 'reai-vipps-web', clientName: `ReAI ${CFG.brand} Reconcile (Web)` })}
-        ${reaiCard({
-          eyebrow: 'ON-DEMAND REVIEW',
-          title: `Fetch ${CFG.brand} payouts`,
-          body: html`
-            <p class="muted-note">Provider credentials are used only for this single HTTPS request and are never stored in cookies, browser storage or a database.</p>
-            <form class="stack" hx-post="${basePath}/review" hx-target="#reconcile-output" hx-swap="innerHTML">
-              <div class="mapping-grid">
-                ${CFG.fields.map((f) => html`<div class="field"><label for="f-${f.key}">${f.label}</label><input id="f-${f.key}" name="${f.key}" type="${f.secret ? 'password' : 'text'}" autocomplete="off" required placeholder="${f.placeholder}"></div>`)}
-                <div class="field"><label for="reconcile-month">Payout month</label><input id="reconcile-month" name="month" type="text" pattern="[0-9]{4}-[0-9]{2}" value="${defaultMonth}" required placeholder="YYYY-MM"></div>
-                <div class="field"><label for="reconcile-bank">ReAI bank account</label><select id="reconcile-bank" name="bankId"><option value="0">${banks.length > 0 ? 'Select bank account…' : 'Connect to ReAI to load banks'}</option>${banks.map((b) => html`<option value="${b.id}">${b.displayName} (${b.ledgerAccountNumber} · ${b.currencyCode})</option>`)}</select></div>
-              </div>
-              <div class="inline-row">
-                <button type="submit" class="button primary">Review ${CFG.brand} payouts</button>
-                <button type="button" class="button secondary" hx-post="${basePath}/sample" hx-target="#reconcile-output" hx-swap="innerHTML">Load sample review</button>
-              </div>
-            </form>
-          `,
-        })}
+        ${renderWorkspaceCard(state, defaultMonth)}
         <div id="reconcile-output" class="stack"></div>
       </div>
     `;
@@ -382,9 +859,18 @@ export async function handle(request, env) {
   const originError = requireSameOrigin(request);
   if (originError) return originError;
 
+  if (pathname === `${basePath}/refresh`) {
+    const session = await readSession(env, request);
+    const state = await loadWorkspaceState(env, session);
+    if (!state.connected) {
+      state.notice = 'Connect to ReAI and choose a company above first, then click Refresh sales units & banks.';
+    }
+    return htmlResponse(renderWorkspaceCard(state, currentMonthIso()));
+  }
+
   if (pathname === `${basePath}/sample`) {
     const s = sampleData();
-    return htmlResponse(renderReviewResults({ rows: matchPayouts(s.payouts, s.bankTx), month: s.month, currency: s.currency, excluded: 0, bankCount: s.bankTx.length, isSample: true, settlements: s.settlements, bankId: 0 }));
+    return htmlResponse(renderReviewResults({ rows: matchPayouts(s.payouts, s.bankTx), month: s.month, currency: s.currency, excluded: 0, bankCount: s.bankTx.length, isSample: true, ledgerTitle: 'Sample Shop (NO:654321)', settlements: s.settlements, bankId: 0 }));
   }
 
   if (pathname === `${basePath}/settlement-voucher`) {
@@ -393,7 +879,7 @@ export async function handle(request, env) {
 
   if (pathname === `${basePath}/export`) {
     const form = await request.formData();
-    const filename = String(form.get('filename') ?? `vipps-reconciliation.csv`);
+    const filename = String(form.get('filename') ?? 'vipps-reconciliation.csv');
     const rows = /** @type {string[][]} */ (JSON.parse(String(form.get('rowsJson') ?? '[]')));
     return csvAttachment(filename, rows);
   }
@@ -404,24 +890,52 @@ export async function handle(request, env) {
       if (!session || session.tenantId <= 0) throw new HttpError(401, 'Connect to ReAI and choose a company above first.');
       const company = session.tenants.find((t) => t.id === session.tenantId);
       if (!company) throw new HttpError(400, 'Select a valid ReAI company.');
+      const creds = partnerCredentials(env);
+      if (!creds) throw new HttpError(500, 'Vipps accounting partner credentials are not configured on this Worker.');
+
       const form = await request.formData();
+      const workspaceTenantId = Number(form.get('workspaceTenantId') ?? '0');
+      if (workspaceTenantId > 0 && workspaceTenantId !== company.id) {
+        throw new HttpError(400, 'You switched companies in ReAI. Click Refresh sales units & banks above to load the selected company before reviewing.');
+      }
       const bounds = monthBounds(String(form.get('month') ?? '').trim());
       const bankId = Number(form.get('bankId') ?? '0');
-      /** @type {Record<string, string>} */
-      const fields = {};
-      for (const f of CFG.fields) {
-        const val = String(form.get(f.key) ?? '').trim();
-        if (!val) throw new HttpError(400, `Enter ${f.label}.`);
-        fields[f.key] = val;
-      }
-      const [{ payouts: fetched, settlements, openDates }, bankTx] = await Promise.all([
-        fetchVippsPayouts(fields, bounds.start, bounds.end),
+      const salesUnit = String(form.get('salesUnit') ?? '').trim();
+      const chosen = decodeLedgerChoice(String(form.get('ledger') ?? ''));
+
+      const settings = /** @type {import('../../lib/types.d.ts').CompanySettings} */ (
+        await reaiRequest(env, '/api/company-settings', { token: session.accessToken, tenantId: company.id })
+      );
+      const scope = companyOrgScope(settings);
+
+      const selection = salesUnit
+        ? { salesUnit }
+        : { ...(chosen.ledgerId ? { ledgerId: chosen.ledgerId } : {}), ...(chosen.handle ? { handle: chosen.handle } : {}) };
+
+      const [vipps, bankTx] = await Promise.all([
+        fetchVippsPayouts(creds, scope, selection, bounds.start, bounds.end),
         bankId > 0 ? loadPendingBankTransactions(env, session, bankId, bounds.month) : Promise.resolve([]),
       ]);
-      const matching = fetched.filter((p) => p.currency === company.currencyCode).sort((a, b) => b.date.localeCompare(a.date));
+
+      if (vipps.needsSelection) {
+        return htmlResponse(renderLedgerPicker(vipps.ledgers, bounds.month, bankId));
+      }
+
+      const matching = vipps.payouts.filter((p) => p.currency === company.currencyCode).sort((a, b) => b.date.localeCompare(a.date));
       const rows = matchPayouts(matching, bankTx);
-      const note = openDates > 0 ? reaiCallout({ tone: 'info', body: `${openDates === 1 ? 'One ledger date is' : 'Some ledger dates are'} still open in Vipps MobilePay, so a payout for that date may not be listed yet.` }) : '';
-      return htmlResponse(html`${note}${renderReviewResults({ rows, month: bounds.month, currency: company.currencyCode, excluded: fetched.length - matching.length, bankCount: bankTx.length, settlements, bankId })}`);
+      const note = vipps.openDates > 0
+        ? reaiCallout({ tone: 'info', body: `${vipps.openDates === 1 ? 'One ledger date is' : 'Some ledger dates are'} still open in Vipps MobilePay, so a payout for that date may not be listed yet.` })
+        : '';
+      return htmlResponse(html`${note}${renderReviewResults({
+        rows,
+        month: bounds.month,
+        currency: company.currencyCode,
+        excluded: vipps.payouts.length - matching.length,
+        bankCount: bankTx.length,
+        ...(vipps.ledger ? { ledgerTitle: ledgerDisplayName(vipps.ledger) } : {}),
+        settlements: vipps.settlements,
+        bankId,
+      })}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Review failed.';
       return htmlResponse(reaiCallout({ tone: 'danger', title: `Could not review ${CFG.brand}`, body: msg }));
