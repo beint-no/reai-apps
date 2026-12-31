@@ -25,7 +25,7 @@ let package = Package(
     products: [.executable(name: "ReAIProductLabels", targets: ["ReAIProductLabels"])],
     // Sparkle supplies signed in-app updates and the privileged replacement/relaunch helpers.
     dependencies: [
-        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0"),
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.2"),
         .package(url: "https://github.com/swiftlang/swift-subprocess", exact: "1.0.3"),
     ],
     targets: [.executableTarget(name: "ReAIProductLabels", dependencies: ["Sparkle", .product(name: "Subprocess", package: "swift-subprocess")],
