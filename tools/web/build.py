@@ -122,13 +122,18 @@ def copy_app_assets() -> None:
         shutil.rmtree(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(src, dst)
-    # Only this isolated page needs a local PDF and certificate implementation.
-    subprocess.run([
-        'node_modules/.bin/esbuild', 'apps/shared/dmp-certificate.js',
-        '--bundle', '--format=esm', '--platform=browser', '--target=esnext', '--minify',
-        '--outfile=public/app/shared/vendor/dmp-certificate.js',
-    ], cwd=WEB, check=True)
-    (dst / 'dmp-certificate.js').unlink()
+    bundles = {
+        'dmp-certificate.js': 'dmp-certificate.js',
+        'pdf-protect.js': 'pdf-protect.js',
+        'pdf-protect-worker.js': 'pdf-protect-worker.js',
+    }
+    for source, output in bundles.items():
+        subprocess.run([
+            'node_modules/.bin/esbuild', f'apps/shared/{source}',
+            '--bundle', '--format=esm', '--platform=browser', '--target=esnext', '--minify',
+            f'--outfile=public/app/shared/vendor/{output}',
+        ], cwd=WEB, check=True)
+        (dst / source).unlink()
 
 
 def write_update_feeds(feeds: list[tuple[str, bytes]]) -> None:

@@ -65,6 +65,7 @@ import { handle as app_pleo } from './worker/apps/pleo/index.js';
 import { handle as app_prestashop } from './worker/apps/prestashop/index.js';
 import { handle as app_prodsys } from './worker/apps/prodsys/index.js';
 import { handle as app_proresult } from './worker/apps/proresult/index.js';
+import { handle as app_pdf_protect } from './worker/apps/pdf-protect/index.js';
 import { handle as app_svenn } from './worker/apps/svenn/index.js';
 export { SvennTimesheetWrite } from './worker/apps/svenn/timesheet-write.js';
 import { handle as app_proteria } from './worker/apps/proteria/index.js';
@@ -186,6 +187,7 @@ const ROUTES = {
   'prestashop': app_prestashop,
   'prodsys': app_prodsys,
   'proresult': app_proresult,
+  'pdf-protect': app_pdf_protect,
   'proteria': app_proteria,
   'physica': app_physica,
   'psykbase': app_psykbase,

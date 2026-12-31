@@ -28,6 +28,7 @@ endpoints:
   - /app/dmp/setup
   - /app/dmp/certificate
   - /app/dmp/sign
+  - /app/pdf-protect/
   - /app/skattefunn/
   - /app/clockify/
   - /app/harvest/
