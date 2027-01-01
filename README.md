@@ -55,4 +55,4 @@ No registration is needed. Use the OAuth device flow:
 
 The [public API contract](https://app.reai.no/agentsapi/public) is authoritative. App names are self-declared, not publisher verification.
 
-[Suggest an app](https://github.com/beint-no/reai-apps/issues/new?template=app-idea.yml) · [Report an issue](https://github.com/beint-no/reai-apps/issues) · [MIT license](LICENSE)
+[Suggest an app](https://github.com/beint-no/reai-apps/issues/new?template=app-idea.yml) · [Report an issue](https://github.com/beint-no/reai-apps/issues) · [ReAI Open Source License](LICENSE)

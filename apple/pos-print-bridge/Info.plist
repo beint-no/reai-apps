@@ -27,7 +27,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>ReAI POS Print Bridge sends receipts to your network receipt printer.</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>Copyright © 2026 ReAI contributors. MIT License.</string>
+	<string>Copyright © 2026 ReAI contributors. ReAI Open Source License.</string>
 	<key>SUFeedURL</key>
 	<string>https://apps.reai.no/updates/pos-print-bridge.xml</string>
 	<key>SUPublicEDKey</key>

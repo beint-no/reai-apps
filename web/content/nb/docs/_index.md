@@ -22,4 +22,4 @@ I mange norske regnskapssystemer må bedrifter betale flere hundre kroner i mån
 
 ## Utvikle din egen integrasjon
 
-ReAI har et komplett, åpent REST-API dokumentert på `https://app.reai.no/agentsapi/public/ui`. Alle integrasjoner på denne siden har MIT-lisens på GitHub.
+ReAI har et komplett, åpent REST-API dokumentert på `https://app.reai.no/agentsapi/public/ui`. Alle integrasjonene på denne siden bruker [ReAI Open Source License](https://github.com/beint-no/reai-apps/blob/main/LICENSE).

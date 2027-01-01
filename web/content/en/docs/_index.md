@@ -22,4 +22,4 @@ Many Norwegian accounting systems charge monthly add-on fees per connector or re
 
 ## Build your own integration
 
-ReAI exposes a complete REST API at `https://app.reai.no/agentsapi/public/ui`. Every integration on this site is MIT-licensed in [github.com/beint-no/reai-apps](https://github.com/beint-no/reai-apps).
+ReAI exposes a complete REST API at `https://app.reai.no/agentsapi/public/ui`. Every integration on this site uses the [ReAI Open Source License](https://github.com/beint-no/reai-apps/blob/main/LICENSE).

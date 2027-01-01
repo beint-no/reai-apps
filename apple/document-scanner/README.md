@@ -67,4 +67,4 @@ tools/apple/build.py document-scanner
 Set `SWIFT_BIN` if needed. Development builds appear in `dist/document-scanner/`.
 See [release instructions](../../tools/apple/README.md) and the [public API contract](https://app.reai.no/agentsapi/public).
 
-[MIT license](../../LICENSE) · [Report an issue](https://github.com/beint-no/reai-apps/issues)
+[ReAI Open Source License](../../LICENSE) · [Report an issue](https://github.com/beint-no/reai-apps/issues)

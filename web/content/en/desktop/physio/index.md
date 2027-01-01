@@ -26,7 +26,7 @@ Choose **Private practice** to try a separate encrypted journal for one practiti
 
 ## What does it cost?
 
-You need no subscription or ReAI account. The MIT license lets you inspect and adapt the code. Take the sample notes with you as a readable JSON file or save monthly totals as CSV without names or clinical text.
+You need no subscription or ReAI account. The ReAI Open Source License lets you inspect and adapt the code. Take the sample notes with you as a readable JSON file or save monthly totals as CSV without names or clinical text.
 
 ## Can I use it in my practice?
 

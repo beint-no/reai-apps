@@ -13,4 +13,4 @@ Save files from email or export them from your EDI service, then upload them man
 
 If your agent is already connected to ReAI, open **Import with an agent** on the app page and copy the prompt. Point the agent to your local file, or to an email it can access that contains the order. Review the customer and order lines before you approve creation.
 
-The app is [MIT-licensed](../../../../LICENSE). The [file parsing and sample files](../../../apps/shared/edi-orders/) live alongside the web app assets.
+The app uses the [ReAI Open Source License](../../../../LICENSE). The [file parsing and sample files](../../../apps/shared/edi-orders/) live alongside the web app assets.
