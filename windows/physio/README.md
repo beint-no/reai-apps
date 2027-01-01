@@ -1,6 +1,6 @@
 # ReAI Physio
 
-Free MIT-licensed preview with four fictional physiotherapy cases. **Never enter real patient information.** This is not a production medical record, billing system or Helfo client.
+Free preview with four fictional physiotherapy cases under the [ReAI Open Source License](../../LICENSE). **Never enter real patient information.** This is not a production medical record, billing system or Helfo client.
 
 Open Nora’s draft, compare visits, adjust pain and function, finalize and book a follow-up. [Walkthrough](https://apps.reai.no/en/docs/physio/) · [Downloads](https://apps.reai.no/en/desktop/physio/)
 

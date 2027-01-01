@@ -26,7 +26,7 @@ Velg **Private practice** for å teste en tom, kryptert journal for én behandle
 
 ## Hva koster det?
 
-Du trenger verken abonnement eller ReAI-konto. Koden er åpen under MIT-lisensen. Du kan lese og endre den selv, og ta med deg eksempelnotatene i en JSON-fil. Månedsoversikten kan lagres som CSV uten navn eller journaltekst.
+Du trenger verken abonnement eller ReAI-konto. Koden er tilgjengelig under ReAI Open Source License. Du kan lese og endre den selv, og ta med deg eksempelnotatene i en JSON-fil. Månedsoversikten kan lagres som CSV uten navn eller journaltekst.
 
 ## Kan jeg bruke det på klinikken?
 
