@@ -6,8 +6,8 @@ Build from the root with `tools/apple/build.py pos-print-bridge`. Sparkle is the
 
 Device authorization client `pos-print-bridge`; Keychain service `no.reai.posprintbridge`; state in `~/Library/Application Support/ReAI POS Print Bridge/bridge.json`. Read `/agentsapi/public` before changing requests. The bridge is read-only: `/api/me`, `/api/company-settings`, `/api/vat-codes`, `/api/kassasystem/sales` and `/api/kassasystem/sales/{id}`.
 
-Fiscal rules (kassasystemforskriften, bokføringsforskriften § 5-1-2 and § 5-3-12, ReAI kassasystem/AGENTS.md):
-- Render only from the receipt snapshot. Never recompute prices, VAT or totals; group line VAT per code as ReAI's PDF does. Follow the content and order of ReAI's KassasystemReceiptPdfSvc. Statutory headings are Norwegian; other labels mirror ReAI's English receipt labels.
+Fiscal rules (kassasystemforskriften, bokføringsforskriften § 5-1-2 and § 5-3-12, ReAI pos/AGENTS.md):
+- Render only from the receipt snapshot. Never recompute prices, VAT or totals; group line VAT per code as ReAI's PDF does. Follow the content and order of ReAI's PosReceiptPdfSvc. Statutory headings are Norwegian; other labels mirror ReAI's English receipt labels.
 - Missing company name, organization number, unknown receipt type or a VAT code without a rate in `/api/vat-codes` blocks the receipt with a visible reason. Never guess data the API does not provide.
 - Originals only. The owner decided the bridge has no copy or reprint feature: copies (kassasystemforskriften § 2-6, § 2-8-6) are made in ReAI, which owns the electronic journal. Do not add a KOPI path, copy ledger or reprint button.
 - Print each original once. Persist `printing` before sending; on launch a stale `printing` becomes `uncertain`. Only `notSent` (nothing reached the printer) retries automatically. `uncertain` and `printed` receipts are never sent again; a manual Print exists only for `blocked` and `skipped` receipts, which were never sent.
